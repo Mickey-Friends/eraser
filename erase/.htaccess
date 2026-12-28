@@ -1,0 +1,13 @@
+# Photo eraser. Only app.cgi is reachable (plus install.cgi until it deletes itself).
+# app.cgi checks the password on every private request.
+Options +ExecCGI -Indexes
+AddHandler cgi-script .cgi
+DirectoryIndex app.cgi
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteCond %{HTTPS} !=on
+RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+</IfModule>
+<FilesMatch "^(?!(app|install)\.cgi$).+$">
+Require all denied
+</FilesMatch>

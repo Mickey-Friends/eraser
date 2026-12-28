@@ -1,0 +1,468 @@
+'use strict';
+(() => {
+const $ = id => document.getElementById(id);
+const view = $('view'), vctx = view.getContext('2d'), stage = $('stage');
+const layer = document.createElement('canvas'), lctx = layer.getContext('2d');
+const MAX_PIXELS = 24e6;
+let work = null, wctx = null, original = null, fileName = 'photo';
+let strokes = [], history = [], current = null, busy = false, comparing = false;
+let metadata = null;
+const android = /Android/i.test(navigator.userAgent);
+let scale = 1, tx = 0, ty = 0, fitScale = 1, hover = null;
+const pointers = new Map();
+let pinch = null;
+
+const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const ctx2 = c => { const x = c.getContext('2d', {willReadFrequently: true}); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; return x; };
+const status = t => { $('status').textContent = t || ''; };
+
+function buttons() {
+  $('erase').disabled = $('quick').disabled = busy || !strokes.length;
+  $('undo').disabled = busy || !(strokes.length || history.length);
+  $('compare').disabled = $('save').disabled = $('share').disabled = busy || !history.length;
+  $('fit').disabled = !work;
+}
+
+function resize() {
+  const d = window.devicePixelRatio || 1, r = stage.getBoundingClientRect();
+  view.width = layer.width = Math.round(r.width * d);
+  view.height = layer.height = Math.round(r.height * d);
+  if (work) fit(); else draw();
+}
+function fit() {
+  fitScale = Math.min(view.width / work.width, view.height / work.height) * 0.97;
+  scale = fitScale; tx = (view.width - work.width * scale) / 2; ty = (view.height - work.height * scale) / 2;
+  draw();
+}
+function zoomAt(x, y, factor) {
+  const next = Math.min(Math.max(scale * factor, fitScale * 0.5), Math.max(fitScale * 12, 4));
+  tx = x - (x - tx) * next / scale; ty = y - (y - ty) * next / scale; scale = next;
+}
+function paintStroke(c, s, extra) {
+  c.lineCap = c.lineJoin = 'round'; c.lineWidth = 2 * (s.r + extra);
+  c.beginPath(); c.moveTo(s.pts[0][0], s.pts[0][1]);
+  if (s.pts.length === 1) c.lineTo(s.pts[0][0] + 0.01, s.pts[0][1]);
+  for (let i = 1; i < s.pts.length; i++) c.lineTo(s.pts[i][0], s.pts[i][1]);
+  c.stroke();
+}
+function draw() {
+  vctx.setTransform(1, 0, 0, 1, 0, 0); vctx.clearRect(0, 0, view.width, view.height);
+  if (!work) return;
+  vctx.setTransform(scale, 0, 0, scale, tx, ty);
+  vctx.drawImage(comparing ? original : work, 0, 0);
+  if (comparing) return;
+  lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.clearRect(0, 0, layer.width, layer.height);
+  lctx.setTransform(scale, 0, 0, scale, tx, ty); lctx.strokeStyle = '#ff2d55';
+  for (const s of strokes) paintStroke(lctx, s, 0);
+  if (current) paintStroke(lctx, current, 0);
+  vctx.setTransform(1, 0, 0, 1, 0, 0); vctx.globalAlpha = 0.55; vctx.drawImage(layer, 0, 0); vctx.globalAlpha = 1;
+  if (hover && !busy) {
+    const r = Number($('size').value) / 2 * (window.devicePixelRatio || 1);
+    vctx.strokeStyle = '#fff'; vctx.lineWidth = 1.5; vctx.beginPath(); vctx.arc(hover[0], hover[1], r, 0, 7); vctx.stroke();
+  }
+}
+
+/* ---------- keeping the original's camera data (EXIF) ----------
+   All on this device. We read the EXIF block from the original file and write a
+   fresh one from a list of known text and number tags. Nothing else is copied, so
+   old previews of the photo (thumbnail, maker notes, depth, or motion data) can't
+   bring back what you erased. */
+const TYPE_SIZE = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8];
+const list16 = s => s.split(' ').map(h => parseInt(h, 16));
+const KEEP0 = list16('010e 010f 0110 011a 011b 0128 0131 0132 013b 0213 8298 9c9b 9c9c 9c9d 9c9e 9c9f');
+const KEEPX = list16('829a 829d 8822 8824 8827 8830 8831 8832 8833 8834 8835 9000 9003 9004 9010 9011 9012 9101 9102 9201 9202 9203 9204 9205 9206 9207 9208 9209 920a 9286 9290 9291 9292 a000 a001 a002 a003 a20e a20f a210 a215 a217 a300 a301 a302 a401 a402 a403 a404 a405 a406 a407 a408 a409 a40a a40b a40c a420 a430 a431 a432 a433 a434 a435 a460 a461 a462');
+const KEEPG = Array.from({length: 32}, (_, i) => i);
+const ascii = (b, at, n) => String.fromCharCode(...b.subarray(at, at + n));
+const be = (b, at, n) => { let v = 0; for (let i = 0; i < n; i++) v = v * 256 + b[at + i]; return v; };
+
+// The raw TIFF block inside a JPEG, HEIC, PNG, or WebP file, or null.
+function findExif(b) {
+  if (b[0] === 0xff && b[1] === 0xd8) {
+    for (let p = 2; p + 4 <= b.length && b[p] === 0xff;) {
+      const m = b[p + 1];
+      if (m === 0xff) { p++; continue; }
+      if (m === 0xda || m === 0xd9) break;
+      const n = be(b, p + 2, 2);
+      if (m === 0xe1 && ascii(b, p + 4, 6) === 'Exif\0\0') return b.subarray(p + 10, p + 2 + n);
+      p += 2 + n;
+    }
+  } else if (ascii(b, 1, 3) === 'PNG') {
+    for (let p = 8; p + 12 <= b.length; p += 12 + be(b, p, 4)) {
+      if (ascii(b, p + 4, 4) === 'eXIf') return b.subarray(p + 8, p + 8 + be(b, p, 4));
+    }
+  } else if (ascii(b, 0, 4) === 'RIFF' && ascii(b, 8, 4) === 'WEBP') {
+    for (let p = 12; p + 8 <= b.length;) {
+      const n = b[p + 4] + b[p + 5] * 256 + b[p + 6] * 65536 + b[p + 7] * 16777216;
+      if (ascii(b, p, 4) === 'EXIF') { const t = b.subarray(p + 8, p + 8 + n); return ascii(t, 0, 4) === 'Exif' ? t.subarray(6) : t; }
+      p += 8 + n + (n & 1);
+    }
+  } else if (ascii(b, 4, 4) === 'ftyp') return heicExif(b);
+  return null;
+}
+function boxes(b, start, end) {
+  const out = [];
+  for (let p = start; p + 8 <= end;) {
+    let n = be(b, p, 4), head = 8;
+    if (n === 1) { n = be(b, p + 8, 8); head = 16; } else if (n === 0) n = end - p;
+    if (n < head || p + n > end) break;
+    out.push({type: ascii(b, p + 4, 4), start: p + head, end: p + n});
+    p += n;
+  }
+  return out;
+}
+// HEIC keeps EXIF as an "item": find its number in iinf, then its position in iloc.
+function heicExif(b) {
+  const meta = boxes(b, 0, b.length).find(x => x.type === 'meta');
+  if (!meta) return null;
+  const kids = boxes(b, meta.start + 4, meta.end), get = t => kids.find(x => x.type === t);
+  const iinf = get('iinf'), iloc = get('iloc'), idat = get('idat');
+  if (!iinf || !iloc) return null;
+  let id = null;
+  for (const e of boxes(b, iinf.start + (b[iinf.start] ? 8 : 6), iinf.end)) {
+    const v = b[e.start], w = v === 3 ? 4 : 2;
+    if (e.type === 'infe' && v >= 2 && ascii(b, e.start + 6 + w, 4) === 'Exif') id = be(b, e.start + 4, w);
+  }
+  if (id === null) return null;
+  const v = b[iloc.start];
+  let p = iloc.start + 4;
+  const take = n => { const x = be(b, p, n); p += n; return x; };
+  const a = take(1), c = take(1);
+  const offN = a >> 4, lenN = a & 15, baseN = c >> 4, indexN = v ? c & 15 : 0;
+  for (let items = take(v < 2 ? 2 : 4); items > 0 && p < iloc.end; items--) {
+    const item = take(v < 2 ? 2 : 4), method = v ? take(2) & 15 : 0;
+    take(2);
+    const base = take(baseN), parts = [];
+    for (let k = take(2); k > 0; k--) { take(indexN); const off = take(offN), len = take(lenN); parts.push([base + off, len]); }
+    if (item !== id || method > 1) continue;
+    const root = method === 1 ? (idat ? idat.start : NaN) : 0;
+    const data = new Uint8Array(parts.reduce((s, x) => s + x[1], 0));
+    let at = 0;
+    for (const [off, len] of parts) { data.set(b.subarray(root + off, root + off + len), at); at += len; }
+    return data.subarray(4 + be(data, 0, 4));
+  }
+  return null;
+}
+// TIFF block -> the tags we keep, or null.
+function parseExif(t) {
+  if (!t || t.length < 8) return null;
+  const le = t[0] === 0x49, v = new DataView(t.buffer, t.byteOffset, t.byteLength);
+  const u16 = p => v.getUint16(p, le), u32 = p => v.getUint32(p, le);
+  if (u16(2) !== 42) return null;
+  const read = off => {
+    const m = new Map();
+    if (!off || off + 2 > t.length) return m;
+    for (let i = 0, n = u16(off); i < n; i++) {
+      const e = off + 2 + 12 * i;
+      if (e + 12 > t.length) break;
+      const tag = u16(e), type = u16(e + 2), count = u32(e + 4), size = (TYPE_SIZE[type] || 0) * count;
+      const at = size > 4 ? u32(e + 8) : e + 8;
+      if (!size || size > 8192 || at + size > t.length) continue;
+      m.set(tag, {tag, type, count, data: t.slice(at, at + size), value: type === 3 ? u16(at) : u32(e + 8)});
+    }
+    return m;
+  };
+  const only = (m, keep) => [...m.values()].filter(x => keep.includes(x.tag));
+  const zero = read(u32(4)), sub = tag => (zero.has(tag) ? read(zero.get(tag).value) : new Map());
+  let gps = only(sub(0x8825), KEEPG);
+  // Android blanks the location of some picked photos. Don't write "0, 0" as if it were real.
+  const blank = tag => { const x = gps.find(g => g.tag === tag); return !x || x.data.every((n, i) => (i % 8 > 3) || !n); };
+  if (blank(2) && blank(4)) gps = [];
+  return {le, zero: only(zero, KEEP0), exif: only(sub(0x8769), KEEPX), gps};
+}
+// A fresh EXIF block for a picture that is already upright and w x h pixels.
+function buildExif(m, w, h) {
+  const le = m.le;
+  const num = (tag, type, n) => { const data = new Uint8Array(type === 3 ? 2 : 4), d = new DataView(data.buffer); type === 3 ? d.setUint16(0, n, le) : d.setUint32(0, n, le); return {tag, type, count: 1, data}; };
+  const set = (list, ...add) => list.filter(x => !add.some(y => y.tag === x.tag)).concat(add).sort((a, b) => a.tag - b.tag);
+  const exif = set(m.exif, num(0xa001, 3, 1), num(0xa002, 4, w), num(0xa003, 4, h));   // the canvas writes sRGB
+  const zero = set(m.zero, num(0x0112, 3, 1), num(0x8769, 4, 0), ...(m.gps.length ? [num(0x8825, 4, 0)] : []));
+  const gps = set(m.gps);
+  const sizeOf = l => 6 + 12 * l.length + l.reduce((s, x) => s + (x.data.length > 4 ? x.data.length + (x.data.length & 1) : 0), 0);
+  const exifAt = 8 + sizeOf(zero), gpsAt = exifAt + sizeOf(exif), total = gpsAt + (gps.length ? sizeOf(gps) : 0);
+  if (total > 65000) return null;
+  const out = new Uint8Array(total), v = new DataView(out.buffer);
+  out.set(le ? [0x49, 0x49] : [0x4d, 0x4d]); v.setUint16(2, 42, le); v.setUint32(4, 8, le);
+  const write = (l, off) => {
+    v.setUint16(off, l.length, le);
+    let extra = off + 6 + 12 * l.length;
+    l.forEach((x, i) => {
+      const e = off + 2 + 12 * i;
+      v.setUint16(e, x.tag, le); v.setUint16(e + 2, x.type, le); v.setUint32(e + 4, x.count, le);
+      if (x.data.length > 4) { v.setUint32(e + 8, extra, le); out.set(x.data, extra); extra += x.data.length + (x.data.length & 1); }
+      else out.set(x.data, e + 8);
+    });
+  };
+  zero.find(x => x.tag === 0x8769).data = num(0, 4, exifAt).data;
+  if (gps.length) zero.find(x => x.tag === 0x8825).data = num(0, 4, gpsAt).data;
+  write(zero, 8); write(exif, exifAt); if (gps.length) write(gps, gpsAt);
+  return out;
+}
+// Put the block into a JPEG made by the canvas (which has no EXIF of its own).
+async function withExif(jpeg, m, w, h) {
+  const tiff = m && buildExif(m, w, h);
+  if (!tiff) return jpeg;
+  const b = new Uint8Array(await jpeg.arrayBuffer());
+  const skip = b[2] === 0xff && b[3] === 0xe0 ? 4 + be(b, 4, 2) : 2;   // drop the plain JFIF header
+  const n = tiff.length + 8;
+  const head = new Uint8Array([0xff, 0xd8, 0xff, 0xe1, n >> 8, n & 255, 0x45, 0x78, 0x69, 0x66, 0, 0]);
+  return new Blob([head, tiff, b.subarray(skip)], {type: 'image/jpeg'});
+}
+
+/* ---------- opening a photo ---------- */
+function viaImg(blob) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(blob), im = new Image();
+    im.onload = () => { URL.revokeObjectURL(url); res(im); };
+    im.onerror = () => { URL.revokeObjectURL(url); rej(new Error('decode')); };
+    im.src = url;
+  });
+}
+function loadScript(src) {
+  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+}
+async function decode(file) {
+  try { return await viaImg(file); } catch (e) {
+    if (!/\.hei[cf]$/i.test(file.name) && !/hei[cf]/i.test(file.type)) throw e;
+    status('Converting HEIC photo on this device…');
+    if (!window.heic2any) await loadScript('?a=heic');
+    const jpg = await window.heic2any({blob: file, toType: 'image/jpeg', quality: 0.95});
+    return viaImg(Array.isArray(jpg) ? jpg[0] : jpg);
+  }
+}
+async function open(file) {
+  if (!file || busy) return;
+  status('Opening…');
+  try {
+    const im = await decode(file);            // the browser applies the photo's rotation
+    let info = null;
+    try { info = parseExif(findExif(new Uint8Array(await file.arrayBuffer()))); } catch (_) {}
+    let w = im.naturalWidth, h = im.naturalHeight, note = '';
+    if (w * h > MAX_PIXELS) {
+      const k = Math.sqrt(MAX_PIXELS / (w * h)); w = Math.round(w * k); h = Math.round(h * k);
+      note = `Very large photo, working at ${w} × ${h}.`;
+    }
+    work = canvas(w, h); wctx = ctx2(work);
+    wctx.fillStyle = '#fff'; wctx.fillRect(0, 0, w, h); wctx.drawImage(im, 0, 0, w, h);
+    original = canvas(w, h); ctx2(original).drawImage(work, 0, 0);
+    fileName = file.name.replace(/\.[^.]+$/, '') || 'photo';
+    metadata = info;
+    $('refiles').hidden = !(android && !(info && info.gps.length));
+    strokes = []; history = []; current = null;
+    $('empty').hidden = true; $('tools').hidden = false;
+    status(note || 'Paint over what you want gone');
+    resize(); buttons();
+  } catch (e) {
+    status('That file could not be opened. Try a JPEG, PNG, or HEIC photo.');
+  }
+}
+
+/* ---------- painting ---------- */
+const pos = e => { const r = view.getBoundingClientRect(), d = view.width / r.width; return [(e.clientX - r.left) * d, (e.clientY - r.top) * d]; };
+const toImage = p => [(p[0] - tx) / scale, (p[1] - ty) / scale];
+function startPinch() {
+  const [a, b] = [...pointers.values()];
+  pinch = {d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]};
+}
+let pan = null;
+view.addEventListener('pointerdown', e => {
+  if (!work) return;
+  e.preventDefault();
+  try { view.setPointerCapture(e.pointerId); } catch (_) {}
+  const p = pos(e); pointers.set(e.pointerId, p);
+  if (pointers.size === 2) { current = null; hover = null; startPinch(); draw(); return; }
+  if (pointers.size > 2) return;
+  if (e.button === 1 || e.button === 2) { pan = p; return; }
+  if (busy || comparing) return;
+  $('refiles').hidden = true;
+  const r = Number($('size').value) / 2 * (window.devicePixelRatio || 1) / scale;
+  current = {r, pts: [toImage(p)]}; status(''); draw();
+});
+view.addEventListener('pointermove', e => {
+  if (!work) return;
+  const p = pos(e);
+  hover = e.pointerType === 'mouse' ? p : null;
+  if (!pointers.has(e.pointerId)) { if (hover) draw(); return; }
+  pointers.set(e.pointerId, p);
+  if (pointers.size >= 2 && pinch) {
+    const [a, b] = [...pointers.values()];
+    const d = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    tx += m[0] - pinch.m[0]; ty += m[1] - pinch.m[1]; zoomAt(m[0], m[1], d / pinch.d);
+    pinch = {d, m};
+  } else if (pan) { tx += p[0] - pan[0]; ty += p[1] - pan[1]; pan = p; }
+  else if (current) current.pts.push(toImage(p));
+  draw();
+});
+function end(e) {
+  if (!pointers.delete(e.pointerId)) return;
+  if (pointers.size < 2) pinch = null;
+  pan = null;
+  if (current && e.type !== 'pointercancel') {
+    // keep only strokes that touch the picture
+    const s = current, hit = s.pts.some(([x, y]) => x > -s.r && y > -s.r && x < work.width + s.r && y < work.height + s.r);
+    if (hit) strokes.push(s);
+  }
+  current = null; draw(); buttons();
+}
+view.addEventListener('pointerup', end);
+view.addEventListener('pointercancel', end);
+view.addEventListener('pointerleave', () => { hover = null; draw(); });
+view.addEventListener('contextmenu', e => e.preventDefault());
+view.addEventListener('wheel', e => { if (!work) return; e.preventDefault(); const p = pos(e); zoomAt(p[0], p[1], Math.exp(-e.deltaY * 0.0015)); draw(); }, {passive: false});
+
+/* ---------- erasing ---------- */
+const bounds = s => {
+  const xs = s.pts.map(p => p[0]), ys = s.pts.map(p => p[1]);
+  return {x0: Math.max(0, Math.min(...xs) - s.r), y0: Math.max(0, Math.min(...ys) - s.r),
+          x1: Math.min(work.width, Math.max(...xs) + s.r), y1: Math.min(work.height, Math.max(...ys) + s.r), strokes: [s]};
+};
+const union = (a, b) => ({x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1), strokes: a.strokes.concat(b.strokes)});
+// Paint far apart is handled separately, so each spot keeps as much detail as possible.
+function groups() {
+  let g = strokes.map(bounds).filter(b => b.x1 > b.x0 && b.y1 > b.y0);
+  const reach = b => Math.max(96, Math.max(b.x1 - b.x0, b.y1 - b.y0) * 0.4);
+  for (let again = true; again;) {
+    again = false;
+    for (let i = 0; i < g.length && !again; i++) for (let j = i + 1; j < g.length && !again; j++) {
+      const a = g[i], b = g[j], m = Math.max(reach(a), reach(b));
+      if (a.x0 - m < b.x1 && b.x0 - m < a.x1 && a.y0 - m < b.y1 && b.y0 - m < a.y1) { g[i] = union(a, b); g.splice(j, 1); again = true; }
+    }
+    if (!again && g.length > 4) { g[0] = union(g[0], g.pop()); again = true; }
+  }
+  return g;
+}
+function cropFor(b) {
+  const side = Math.max(512, Math.max(b.x1 - b.x0, b.y1 - b.y0) * 2);
+  const w = Math.round(Math.min(side, work.width)), h = Math.round(Math.min(side, work.height));
+  const x = Math.round(Math.min(Math.max((b.x0 + b.x1) / 2 - w / 2, 0), work.width - w));
+  const y = Math.round(Math.min(Math.max((b.y0 + b.y1) / 2 - h / 2, 0), work.height - h));
+  return {x, y, w, h};
+}
+// 512x512 mask of the given strokes, grown by `grow` pixels, as values 0..1
+function maskOf(list, c, grow) {
+  const m = canvas(512, 512), x = ctx2(m), sx = 512 / c.w, sy = 512 / c.h;
+  x.fillStyle = '#000'; x.fillRect(0, 0, 512, 512);
+  x.setTransform(sx, 0, 0, sy, -c.x * sx, -c.y * sy); x.strokeStyle = '#fff';
+  for (const s of list) paintStroke(x, s, grow / Math.min(sx, sy));
+  const d = x.getImageData(0, 0, 512, 512).data, v = new Float32Array(512 * 512);
+  for (let i = 0; i < v.length; i++) v[i] = d[i * 4] > 40 ? 1 : 0;
+  return v;
+}
+function blur(v, r) {
+  const n = 512, t = new Float32Array(n * n), o = new Float32Array(n * n);
+  const pass = (src, dst, step, line) => {
+    for (let a = 0; a < n; a++) {
+      const base = a * line; let sum = 0;
+      for (let k = -r; k <= r; k++) sum += src[base + Math.min(n - 1, Math.max(0, k)) * step];
+      for (let b = 0; b < n; b++) {
+        dst[base + b * step] = sum / (2 * r + 1);
+        sum += src[base + Math.min(n - 1, b + r + 1) * step] - src[base + Math.max(0, b - r) * step];
+      }
+    }
+  };
+  pass(v, t, 1, n); pass(t, o, n, 1);
+  return o;
+}
+const grey = v => {
+  const m = canvas(512, 512), x = ctx2(m), d = x.createImageData(512, 512);
+  for (let i = 0; i < v.length; i++) { d.data[i * 4] = d.data[i * 4 + 1] = d.data[i * 4 + 2] = v[i] * 255; d.data[i * 4 + 3] = 255; }
+  x.putImageData(d, 0, 0); return m;
+};
+const b64 = c => c.toDataURL('image/png').split(',')[1];
+
+async function send(payload, quick) {
+  for (let attempt = 0; ; attempt++) {
+    let r = null;
+    try {
+      r = await fetch(quick ? '?a=erase&m=quick' : '?a=erase', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Erase': '1'}, body: payload, credentials: 'same-origin'});
+    } catch (e) { /* network */ }
+    if (r && r.ok && r.headers.get('Content-Type') === 'image/png') return r.blob();
+    if (r && r.status === 401) throw new Error('You were signed out. Reload the page and sign in.');
+    if (r && (r.status === 429 || r.status === 413 || r.status === 400)) throw new Error((await r.json().catch(() => ({}))).error || 'The server refused that edit.');
+    if (attempt >= 2) throw new Error('The server could not finish that edit. Your photo is unchanged, try again.');
+    await new Promise(res => setTimeout(res, 2000));
+  }
+}
+
+async function erase(quick) {
+  if (busy || !strokes.length) return;
+  busy = true; hover = null; buttons();
+  const list = groups(), undo = [];
+  const t0 = Date.now(); let label = '';
+  const tick = setInterval(() => status(`${label} ${Math.round((Date.now() - t0) / 1000)}s (${quick ? 'a few seconds' : 'about 10s'} each)`), 500);
+  try {
+    for (let n = 0; n < list.length; n++) {
+      label = list.length > 1 ? `Erasing spot ${n + 1} of ${list.length}…` : 'Erasing…';
+      status(label);
+      const c = cropFor(list[n]);
+      const patch = canvas(512, 512), px = ctx2(patch);
+      px.drawImage(work, c.x, c.y, c.w, c.h, 0, 0, 512, 512);
+      const blob = await send(JSON.stringify({image: b64(patch), mask: b64(grey(maskOf(strokes, c, 6)))}), quick);
+      const result = await viaImg(blob);
+      const rc = canvas(512, 512), rx = ctx2(rc);
+      rx.drawImage(result, 0, 0);
+      // Soft edge: fully replaced where you painted, fading out over a few pixels.
+      const inside = maskOf(list[n].strokes, c, 0.5), soft = blur(blur(maskOf(list[n].strokes, c, 3), 3), 2);
+      const d = rx.getImageData(0, 0, 512, 512);
+      for (let i = 0; i < soft.length; i++) d.data[i * 4 + 3] = Math.round(255 * Math.max(inside[i], soft[i]));
+      rx.putImageData(d, 0, 0);
+      const keep = canvas(c.w, c.h); ctx2(keep).drawImage(work, c.x, c.y, c.w, c.h, 0, 0, c.w, c.h);
+      undo.push({x: c.x, y: c.y, img: keep});
+      wctx.drawImage(rc, 0, 0, 512, 512, c.x, c.y, c.w, c.h);
+      draw();
+    }
+    history.push({patches: undo, strokes: strokes.slice()});
+    if (history.length > 6) history.shift();
+    strokes = [];
+    status(quick ? 'Done. Looks off? Undo, then use Erase.' : 'Done. Paint again to touch up, or Save.');
+  } catch (e) {
+    restore(undo);
+    status(e.message);
+  } finally {
+    clearInterval(tick); busy = false; draw(); buttons();
+  }
+}
+function restore(patches) {
+  for (let i = patches.length - 1; i >= 0; i--) wctx.drawImage(patches[i].img, patches[i].x, patches[i].y);
+}
+
+async function jpeg() {
+  const blob = await new Promise(res => work.toBlob(res, 'image/jpeg', 0.95));
+  try { return await withExif(blob, metadata, work.width, work.height); } catch (_) { return blob; }
+}
+async function save() {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(await jpeg()); a.download = fileName + '-erased.jpg';
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  status('Saved to your downloads');
+}
+async function share() {
+  const f = new File([await jpeg()], fileName + '-erased.jpg', {type: 'image/jpeg'});
+  try { await navigator.share({files: [f]}); } catch (e) { if (e.name !== 'AbortError') status('Sharing failed, use Save.'); }
+}
+
+$('file').addEventListener('change', e => { open(e.target.files[0]); e.target.value = ''; });
+$('files').addEventListener('change', e => { open(e.target.files[0]); e.target.value = ''; });
+if (android) $('viafiles').hidden = false;
+$('erase').addEventListener('click', () => erase(false));
+$('quick').addEventListener('click', () => erase(true));
+$('undo').addEventListener('click', () => {
+  if (strokes.length) strokes.pop();
+  else if (history.length) { const h = history.pop(); restore(h.patches); strokes = h.strokes; }
+  status(''); draw(); buttons();
+});
+$('fit').addEventListener('click', fit);
+$('size').addEventListener('input', () => { hover = [view.width / 2, view.height / 2]; draw(); });
+$('size').addEventListener('change', () => { hover = null; draw(); });
+const cmp = on => { if (!history.length) return; comparing = on; draw(); };
+$('compare').addEventListener('pointerdown', () => cmp(true));
+// Stops Android treating a long press as text selection, which would cancel the hold.
+$('compare').addEventListener('touchstart', e => e.preventDefault(), {passive: false});
+for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) $('compare').addEventListener(ev, () => cmp(false));
+$('compare').addEventListener('contextmenu', e => e.preventDefault());
+$('save').addEventListener('click', save);
+$('share').addEventListener('click', share);
+if (navigator.canShare && navigator.canShare({files: [new File([''], 'a.jpg', {type: 'image/jpeg'})]}) && matchMedia('(pointer:coarse)').matches) $('share').hidden = false;
+stage.addEventListener('dragover', e => e.preventDefault());
+stage.addEventListener('drop', e => { e.preventDefault(); open(e.dataTransfer.files[0]); });
+new ResizeObserver(resize).observe(stage);
+buttons();
+})();
