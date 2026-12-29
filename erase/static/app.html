@@ -16,16 +16,27 @@ footer .row{display:flex;gap:8px;width:100%;max-width:480px}footer button{flex:1
 footer button#save{background:#1f9d57;border-color:#1f9d57;color:#fff;font-weight:600}footer button#quick{border-color:#3b7cff;flex-grow:1.4}
 footer,footer *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 #compare{touch-action:none}
+.modes{display:flex;width:100%;max-width:480px;padding:3px;background:#0d0e11;border:1px solid #444a55;border-radius:12px}
+.modes input{position:absolute;opacity:0;width:1px;height:1px}
+.modes label{flex:1;display:flex;align-items:center;justify-content:center;min-height:40px;border-radius:9px;color:#b8bec9;cursor:pointer;font-size:15px}
+.modes input:checked+label{background:#3b7cff;color:#fff;font-weight:600}
+.modes input:focus-visible+label{outline:2px solid #fff;outline-offset:-2px}
+label.size:has(input:disabled){opacity:.35}
 footer{padding-bottom:calc(8px + env(safe-area-inset-bottom))}
 </style></head><body>
 <header><b>Photo eraser</b><div class="right"><label class="btn" for="file">Open photo</label><form method="post" action="?a=logout" style="margin:0"><button>Sign out</button></form></div></header>
 <input type="file" id="file" accept="image/*,.heic,.heif" hidden>
 <input type="file" id="files" hidden>
 <div id="stage"><canvas id="view"></canvas>
-<div id="empty"><label class="btn primary" for="file">Choose a photo</label><label class="btn" id="viafiles" for="files" hidden>Open from Files (keeps location)</label><p>Paint over what you want gone, then tap Erase (or Quick erase for small, simple spots). One finger paints, two fingers zoom and move. Your full photo stays on your device; only the small area around your paint is sent, and it is not saved.</p></div>
+<div id="empty"><label class="btn primary" for="file">Choose a photo</label><label class="btn" id="viafiles" for="files" hidden>Open from Files (keeps location)</label><p>Paint over or lasso what you want gone, then tap Erase (or Quick erase for small, simple spots). One finger paints, two fingers zoom and move. Your full photo stays on your device; only the small area around your paint is sent, and it is not saved.</p></div>
 <div id="status" role="status"></div><label class="btn" id="refiles" for="files" hidden>No location came with this photo. Open from Files</label></div>
 <footer id="tools" hidden>
-<label class="size">Brush<input type="range" id="size" min="6" max="90" value="28"></label>
+<div class="modes" role="radiogroup" aria-label="Selection tool">
+<input type="radio" name="mode" id="mode-brush" checked><label for="mode-brush">Brush</label>
+<input type="radio" name="mode" id="mode-lasso"><label for="mode-lasso">Lasso</label>
+<input type="radio" name="mode" id="mode-eraser"><label for="mode-eraser">Eraser</label>
+</div>
+<label class="size">Size<input type="range" id="size" min="6" max="90" value="28"></label>
 <div class="row">
 <button id="undo" disabled>Undo</button>
 <button id="fit">Fit</button>

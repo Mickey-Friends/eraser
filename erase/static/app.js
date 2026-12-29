@@ -6,6 +6,7 @@ const layer = document.createElement('canvas'), lctx = layer.getContext('2d');
 const MAX_PIXELS = 24e6;
 let work = null, wctx = null, original = null, fileName = 'photo';
 let strokes = [], history = [], current = null, busy = false, comparing = false;
+let mode = 'brush';   // brush | lasso | eraser
 let metadata = null;
 const android = /Android/i.test(navigator.userAgent);
 let scale = 1, tx = 0, ty = 0, fitScale = 1, hover = null;
@@ -17,7 +18,7 @@ const ctx2 = c => { const x = c.getContext('2d', {willReadFrequently: true}); x.
 const status = t => { $('status').textContent = t || ''; };
 
 function buttons() {
-  $('erase').disabled = $('quick').disabled = busy || !strokes.length;
+  $('erase').disabled = $('quick').disabled = busy || !selected();
   $('undo').disabled = busy || !(strokes.length || history.length);
   $('compare').disabled = $('save').disabled = $('share').disabled = busy || !history.length;
   $('fit').disabled = !work;
@@ -38,13 +39,51 @@ function zoomAt(x, y, factor) {
   const next = Math.min(Math.max(scale * factor, fitScale * 0.5), Math.max(fitScale * 12, 4));
   tx = x - (x - tx) * next / scale; ty = y - (y - ty) * next / scale; scale = next;
 }
+// The selection is a list of strokes applied in order: brush paint and lasso loops add to it,
+// eraser strokes take away from what came before them.
 function paintStroke(c, s, extra) {
+  if (s.type === 'lasso') {
+    c.beginPath();
+    for (const [x, y] of s.pts) c.lineTo(x, y);
+    c.closePath(); c.fill();
+    if (!extra) return;
+  }
   c.lineCap = c.lineJoin = 'round'; c.lineWidth = 2 * (s.r + extra);
   c.beginPath(); c.moveTo(s.pts[0][0], s.pts[0][1]);
   if (s.pts.length === 1) c.lineTo(s.pts[0][0] + 0.01, s.pts[0][1]);
   for (let i = 1; i < s.pts.length; i++) c.lineTo(s.pts[i][0], s.pts[i][1]);
   c.stroke();
 }
+// The part of adding stroke number i that later eraser strokes have left, as image bounds, or null.
+function survivor(i) {
+  const s = strokes[i], b = bounds(s), w = b.x1 - b.x0, h = b.y1 - b.y0;
+  if (w <= 0 || h <= 0) return null;
+  if (!strokes.slice(i + 1).some(t => t.type === 'eraser')) return b;
+  const k = Math.min(1, 512 / Math.max(w, h));
+  const m = canvas(Math.ceil(w * k), Math.ceil(h * k)), x = ctx2(m);
+  x.setTransform(k, 0, 0, k, -b.x0 * k, -b.y0 * k);
+  paintStroke(x, s, 0);
+  x.globalCompositeOperation = 'destination-out';
+  for (const t of strokes.slice(i + 1)) if (t.type === 'eraser') paintStroke(x, t, 1 / k);
+  const d = x.getImageData(0, 0, m.width, m.height).data;
+  let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1;
+  for (let p = 3, n = 0; p < d.length; p += 4, n++) {
+    if (d[p] <= 100) continue;
+    const px = n % m.width, py = (n / m.width) | 0;
+    x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
+  }
+  if (x1 < 0) return null;
+  return {x0: b.x0 + x0 / k, y0: b.y0 + y0 / k, x1: Math.min(b.x1, b.x0 + (x1 + 1) / k), y1: Math.min(b.y1, b.y0 + (y1 + 1) / k), strokes: [s]};
+}
+const survivors = () => strokes.map((s, i) => (s.type === 'eraser' ? null : survivor(i))).filter(Boolean);
+// Cached, because buttons() asks often.
+let selectedFor = '', selectedIs = false;
+function selected() {
+  const key = strokes.map(s => s.id).join();
+  if (key !== selectedFor) { selectedFor = key; selectedIs = survivors().length > 0; }
+  return selectedIs;
+}
+
 function draw() {
   vctx.setTransform(1, 0, 0, 1, 0, 0); vctx.clearRect(0, 0, view.width, view.height);
   if (!work) return;
@@ -52,13 +91,29 @@ function draw() {
   vctx.drawImage(comparing ? original : work, 0, 0);
   if (comparing) return;
   lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.clearRect(0, 0, layer.width, layer.height);
-  lctx.setTransform(scale, 0, 0, scale, tx, ty); lctx.strokeStyle = '#ff2d55';
-  for (const s of strokes) paintStroke(lctx, s, 0);
-  if (current) paintStroke(lctx, current, 0);
+  lctx.setTransform(scale, 0, 0, scale, tx, ty); lctx.strokeStyle = lctx.fillStyle = '#ff2d55';
+  for (const s of current && current.type !== 'lasso' ? strokes.concat(current) : strokes) {
+    const off = s.type === 'eraser';
+    lctx.globalCompositeOperation = off ? 'destination-out' : 'source-over';
+    paintStroke(lctx, s, off ? 1 / scale : 0);
+  }
+  lctx.globalCompositeOperation = 'source-over';
   vctx.setTransform(1, 0, 0, 1, 0, 0); vctx.globalAlpha = 0.55; vctx.drawImage(layer, 0, 0); vctx.globalAlpha = 1;
-  if (hover && !busy) {
+  const d = window.devicePixelRatio || 1;
+  if (current && current.type === 'lasso') {   // open loop: faint fill, dashed line back to the start
+    vctx.setTransform(scale, 0, 0, scale, tx, ty);
+    vctx.fillStyle = 'rgba(255,45,85,.25)'; paintStroke(vctx, current, 0);
+    const trace = () => { vctx.beginPath(); for (const [x, y] of current.pts) vctx.lineTo(x, y); vctx.closePath(); };
+    vctx.lineJoin = 'round'; trace();
+    vctx.strokeStyle = '#000'; vctx.lineWidth = 3.5 * d / scale; vctx.stroke();
+    vctx.setLineDash([6 * d / scale, 4 * d / scale]); vctx.strokeStyle = '#fff'; vctx.lineWidth = 2 * d / scale; vctx.stroke();
+    vctx.setLineDash([]); vctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+  const ring = mode === 'eraser' && current ? current.pts[current.pts.length - 1] : null;
+  const at = ring ? [ring[0] * scale + tx, ring[1] * scale + ty] : (mode === 'lasso' ? null : hover);
+  if (at && !busy) {
     const r = Number($('size').value) / 2 * (window.devicePixelRatio || 1);
-    vctx.strokeStyle = '#fff'; vctx.lineWidth = 1.5; vctx.beginPath(); vctx.arc(hover[0], hover[1], r, 0, 7); vctx.stroke();
+    vctx.strokeStyle = '#fff'; vctx.lineWidth = 1.5; vctx.beginPath(); vctx.arc(at[0], at[1], r, 0, 7); vctx.stroke();
   }
 }
 
@@ -248,6 +303,7 @@ async function open(file) {
     metadata = info;
     $('refiles').hidden = !(android && !(info && info.gps.length));
     strokes = []; history = []; current = null;
+    setMode('brush');
     $('empty').hidden = true; $('tools').hidden = false;
     status(note || 'Paint over what you want gone');
     resize(); buttons();
@@ -257,6 +313,13 @@ async function open(file) {
 }
 
 /* ---------- painting ---------- */
+const HINT = {brush: 'Paint over what you want gone', lasso: 'Draw a loop around what you want gone', eraser: 'Brush over the red to unselect it'};
+let strokeId = 0;
+function setMode(m) {
+  mode = m; current = null;
+  $('mode-' + m).checked = true;
+  $('size').disabled = m === 'lasso';
+}
 const pos = e => { const r = view.getBoundingClientRect(), d = view.width / r.width; return [(e.clientX - r.left) * d, (e.clientY - r.top) * d]; };
 const toImage = p => [(p[0] - tx) / scale, (p[1] - ty) / scale];
 function startPinch() {
@@ -275,7 +338,7 @@ view.addEventListener('pointerdown', e => {
   if (busy || comparing) return;
   $('refiles').hidden = true;
   const r = Number($('size').value) / 2 * (window.devicePixelRatio || 1) / scale;
-  current = {r, pts: [toImage(p)]}; status(''); draw();
+  current = {id: ++strokeId, type: mode, r: mode === 'lasso' ? 0 : r, pts: [toImage(p)]}; status(''); draw();
 });
 view.addEventListener('pointermove', e => {
   if (!work) return;
@@ -298,7 +361,13 @@ function end(e) {
   pan = null;
   if (current && e.type !== 'pointercancel') {
     // keep only strokes that touch the picture
-    const s = current, hit = s.pts.some(([x, y]) => x > -s.r && y > -s.r && x < work.width + s.r && y < work.height + s.r);
+    const s = current;
+    let hit = s.pts.some(([x, y]) => x > -s.r && y > -s.r && x < work.width + s.r && y < work.height + s.r);
+    if (s.type === 'lasso') {   // a tap or a straight line encloses nothing
+      const b = bounds(s);
+      hit = s.pts.length > 2 && (b.x1 - b.x0) * scale > 8 && (b.y1 - b.y0) * scale > 8;
+    }
+    if (s.type === 'eraser') hit = hit && selected();   // nothing to take away from
     if (hit) strokes.push(s);
   }
   current = null; draw(); buttons();
@@ -318,7 +387,7 @@ const bounds = s => {
 const union = (a, b) => ({x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1), strokes: a.strokes.concat(b.strokes)});
 // Paint far apart is handled separately, so each spot keeps as much detail as possible.
 function groups() {
-  let g = strokes.map(bounds).filter(b => b.x1 > b.x0 && b.y1 > b.y0);
+  let g = survivors();
   const reach = b => Math.max(96, Math.max(b.x1 - b.x0, b.y1 - b.y0) * 0.4);
   for (let again = true; again;) {
     again = false;
@@ -337,14 +406,32 @@ function cropFor(b) {
   const y = Math.round(Math.min(Math.max((b.y0 + b.y1) / 2 - h / 2, 0), work.height - h));
   return {x, y, w, h};
 }
-// 512x512 mask of the given strokes, grown by `grow` pixels, as values 0..1
-function maskOf(list, c, grow) {
+// 512x512 mask of the selection, grown by `grow` pixels, as values 0..1. `only` limits which
+// adding strokes count; eraser strokes always apply, in the order they were drawn.
+function maskOf(only, c, grow) {
   const m = canvas(512, 512), x = ctx2(m), sx = 512 / c.w, sy = 512 / c.h;
   x.fillStyle = '#000'; x.fillRect(0, 0, 512, 512);
-  x.setTransform(sx, 0, 0, sy, -c.x * sx, -c.y * sy); x.strokeStyle = '#fff';
-  for (const s of list) paintStroke(x, s, grow / Math.min(sx, sy));
+  x.setTransform(sx, 0, 0, sy, -c.x * sx, -c.y * sy);
+  for (const s of strokes) {
+    const off = s.type === 'eraser';
+    if (!off && !only.includes(s)) continue;
+    x.strokeStyle = x.fillStyle = off ? '#000' : '#fff';
+    paintStroke(x, s, off ? 1 / Math.min(sx, sy) : 0);
+  }
   const d = x.getImageData(0, 0, 512, 512).data, v = new Float32Array(512 * 512);
-  for (let i = 0; i < v.length; i++) v[i] = d[i * 4] > 40 ? 1 : 0;
+  // Grow the finished selection, not each stroke, so erasing all the red leaves no margin behind.
+  const reach = Math.floor(grow), disc = [];
+  for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) if (dx * dx + dy * dy <= grow * grow) disc.push([dx, dy]);
+  const on = (px, py) => d[(py * 512 + px) * 4] > 40;
+  for (let py = 0; py < 512; py++) for (let px = 0; px < 512; px++) {
+    if (!on(px, py)) continue;
+    v[py * 512 + px] = 1;
+    if (px && py && px < 511 && py < 511 && on(px - 1, py) && on(px + 1, py) && on(px, py - 1) && on(px, py + 1)) continue;   // only edges need growing
+    for (const [dx, dy] of disc) {
+      const qx = px + dx, qy = py + dy;
+      if (qx >= 0 && qy >= 0 && qx < 512 && qy < 512) v[qy * 512 + qx] = 1;
+    }
+  }
   return v;
 }
 function blur(v, r) {
@@ -450,6 +537,7 @@ $('undo').addEventListener('click', () => {
   status(''); draw(); buttons();
 });
 $('fit').addEventListener('click', fit);
+for (const m of ['brush', 'lasso', 'eraser']) $('mode-' + m).addEventListener('change', () => { setMode(m); status(HINT[m]); draw(); });
 $('size').addEventListener('input', () => { hover = [view.width / 2, view.height / 2]; draw(); });
 $('size').addEventListener('change', () => { hover = null; draw(); });
 const cmp = on => { if (!history.length) return; comparing = on; draw(); };

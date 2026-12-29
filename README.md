@@ -63,7 +63,8 @@ Handing work to an AI takes some trust, so here is what this project asked for.
 
 ## What you get with instinct-photo-eraser
 
-- A touch-friendly page: one finger paints, two fingers zoom and move
+- A touch-friendly page: one finger selects, two fingers zoom and move
+- A three-way switch: **Brush** to paint over something, **Lasso** to circle an area and fill it, **Eraser** to unselect parts you painted or circled
 - **Erase** (LaMa), about 10 to 11 seconds a spot on the host we built it on
 - **Quick erase** (MI-GAN), about 4 to 5 seconds, great for small simple spots and rougher on big objects
 - Undo, hold-to-compare, Save, and Share on phones
