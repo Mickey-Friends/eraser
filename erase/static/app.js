@@ -7,7 +7,7 @@ const MAX_PIXELS = 24e6;
 let work = null, wctx = null, original = null, fileName = 'photo';
 let strokes = [], history = [], current = null, busy = false, comparing = false;
 let edits = 0, savedEdit = 0;   // which version of the picture was last downloaded
-let mode = 'brush';   // brush | lasso | eraser
+let mode = 'brush';   // brush | lasso | unselect
 let metadata = null;
 const android = /Android/i.test(navigator.userAgent);
 let scale = 1, tx = 0, ty = 0, fitScale = 1, hover = null;
@@ -44,7 +44,7 @@ function zoomAt(x, y, factor) {
   tx = x - (x - tx) * next / scale; ty = y - (y - ty) * next / scale; scale = next;
 }
 // The selection is a list of strokes applied in order: brush paint and lasso loops add to it,
-// eraser strokes take away from what came before them.
+// unselect strokes take away from what came before them.
 function paintStroke(c, s, extra) {
   if (s.type === 'lasso') {
     c.beginPath();
@@ -58,17 +58,17 @@ function paintStroke(c, s, extra) {
   for (let i = 1; i < s.pts.length; i++) c.lineTo(s.pts[i][0], s.pts[i][1]);
   c.stroke();
 }
-// The part of adding stroke number i that later eraser strokes have left, as image bounds, or null.
+// The part of adding stroke number i that later unselect strokes have left, as image bounds, or null.
 function survivor(i) {
   const s = strokes[i], b = bounds(s), w = b.x1 - b.x0, h = b.y1 - b.y0;
   if (w <= 0 || h <= 0) return null;
-  if (!strokes.slice(i + 1).some(t => t.type === 'eraser')) return b;
+  if (!strokes.slice(i + 1).some(t => t.type === 'unselect')) return b;
   const k = Math.min(1, 512 / Math.max(w, h));
   const m = canvas(Math.ceil(w * k), Math.ceil(h * k)), x = ctx2(m);
   x.setTransform(k, 0, 0, k, -b.x0 * k, -b.y0 * k);
   paintStroke(x, s, 0);
   x.globalCompositeOperation = 'destination-out';
-  for (const t of strokes.slice(i + 1)) if (t.type === 'eraser') paintStroke(x, t, 1 / k);
+  for (const t of strokes.slice(i + 1)) if (t.type === 'unselect') paintStroke(x, t, 1 / k);
   const d = x.getImageData(0, 0, m.width, m.height).data;
   let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1;
   for (let p = 3, n = 0; p < d.length; p += 4, n++) {
@@ -79,7 +79,7 @@ function survivor(i) {
   if (x1 < 0) return null;
   return {x0: b.x0 + x0 / k, y0: b.y0 + y0 / k, x1: Math.min(b.x1, b.x0 + (x1 + 1) / k), y1: Math.min(b.y1, b.y0 + (y1 + 1) / k), strokes: [s]};
 }
-const survivors = () => strokes.map((s, i) => (s.type === 'eraser' ? null : survivor(i))).filter(Boolean);
+const survivors = () => strokes.map((s, i) => (s.type === 'unselect' ? null : survivor(i))).filter(Boolean);
 // Cached, because buttons() asks often.
 let selectedFor = '', selectedIs = false;
 function selected() {
@@ -97,7 +97,7 @@ function draw() {
   lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.clearRect(0, 0, layer.width, layer.height);
   lctx.setTransform(scale, 0, 0, scale, tx, ty); lctx.strokeStyle = lctx.fillStyle = '#ff2d55';
   for (const s of current && current.type !== 'lasso' ? strokes.concat(current) : strokes) {
-    const off = s.type === 'eraser';
+    const off = s.type === 'unselect';
     lctx.globalCompositeOperation = off ? 'destination-out' : 'source-over';
     paintStroke(lctx, s, off ? 1 / scale : 0);
   }
@@ -113,7 +113,7 @@ function draw() {
     vctx.setLineDash([6 * d / scale, 4 * d / scale]); vctx.strokeStyle = '#fff'; vctx.lineWidth = 2 * d / scale; vctx.stroke();
     vctx.setLineDash([]); vctx.setTransform(1, 0, 0, 1, 0, 0);
   }
-  const ring = mode === 'eraser' && current ? current.pts[current.pts.length - 1] : null;
+  const ring = mode === 'unselect' && current ? current.pts[current.pts.length - 1] : null;
   const at = ring ? [ring[0] * scale + tx, ring[1] * scale + ty] : (mode === 'lasso' ? null : hover);
   if (at && !busy) {
     const r = Number($('size').value) / 2 * (window.devicePixelRatio || 1);
@@ -317,7 +317,7 @@ async function open(file) {
 }
 
 /* ---------- painting ---------- */
-const HINT = {brush: 'Paint over what you want gone', lasso: 'Draw a loop around what you want gone', eraser: 'Brush over the red to unselect it'};
+const HINT = {brush: 'Paint over what you want gone', lasso: 'Draw a loop around what you want gone', unselect: 'Brush over the red to unselect it'};
 let strokeId = 0;
 function setMode(m) {
   mode = m; current = null;
@@ -371,7 +371,7 @@ function end(e) {
       const b = bounds(s);
       hit = s.pts.length > 2 && (b.x1 - b.x0) * scale > 8 && (b.y1 - b.y0) * scale > 8;
     }
-    if (s.type === 'eraser') hit = hit && selected();   // nothing to take away from
+    if (s.type === 'unselect') hit = hit && selected();   // nothing to take away from
     if (hit) strokes.push(s);
   }
   current = null; draw(); buttons();
@@ -411,13 +411,13 @@ function cropFor(b) {
   return {x, y, w, h};
 }
 // 512x512 mask of the selection, grown by `grow` pixels, as values 0..1. `only` limits which
-// adding strokes count; eraser strokes always apply, in the order they were drawn.
+// adding strokes count; unselect strokes always apply, in the order they were drawn.
 function maskOf(only, c, grow) {
   const m = canvas(512, 512), x = ctx2(m), sx = 512 / c.w, sy = 512 / c.h;
   x.fillStyle = '#000'; x.fillRect(0, 0, 512, 512);
   x.setTransform(sx, 0, 0, sy, -c.x * sx, -c.y * sy);
   for (const s of strokes) {
-    const off = s.type === 'eraser';
+    const off = s.type === 'unselect';
     if (!off && !only.includes(s)) continue;
     x.strokeStyle = x.fillStyle = off ? '#000' : '#fff';
     paintStroke(x, s, off ? 1 / Math.min(sx, sy) : 0);
@@ -547,7 +547,7 @@ $('undo').addEventListener('click', () => {
   status(''); draw(); buttons();
 });
 $('fit').addEventListener('click', fit);
-for (const m of ['brush', 'lasso', 'eraser']) $('mode-' + m).addEventListener('change', () => { setMode(m); status(HINT[m]); draw(); });
+for (const m of ['brush', 'lasso', 'unselect']) $('mode-' + m).addEventListener('change', () => { setMode(m); status(HINT[m]); draw(); });
 $('size').addEventListener('input', () => { hover = [view.width / 2, view.height / 2]; draw(); });
 $('size').addEventListener('change', () => { hover = null; draw(); });
 const cmp = on => { if (!history.length) return; comparing = on; draw(); };

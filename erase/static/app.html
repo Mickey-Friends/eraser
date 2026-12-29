@@ -22,6 +22,10 @@ footer,footer *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:
 .modes input:checked+label{background:#3b7cff;color:#fff;font-weight:600}
 .modes input:focus-visible+label{outline:2px solid #fff;outline-offset:-2px}
 label.size:has(input:disabled){opacity:.35}
+svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle;pointer-events:none;flex:none}
+.modes label{gap:8px}
+.modes input:not(:checked)+label span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.modes label{position:relative}
 footer{padding-bottom:calc(8px + env(safe-area-inset-bottom))}
 </style></head><body>
 <header><b>Photo eraser</b><div class="right"><label class="btn" for="file">Open photo</label><form method="post" action="?a=logout" style="margin:0"><button>Sign out</button></form></div></header>
@@ -32,19 +36,19 @@ footer{padding-bottom:calc(8px + env(safe-area-inset-bottom))}
 <div id="status" role="status"></div><label class="btn" id="refiles" for="files" hidden>No location came with this photo. Open from Files</label></div>
 <footer id="tools" hidden>
 <div class="modes" role="radiogroup" aria-label="Selection tool">
-<input type="radio" name="mode" id="mode-brush" checked><label for="mode-brush">Brush</label>
-<input type="radio" name="mode" id="mode-lasso"><label for="mode-lasso">Lasso</label>
-<input type="radio" name="mode" id="mode-eraser"><label for="mode-eraser">Eraser</label>
+<input type="radio" name="mode" id="mode-brush" checked><label for="mode-brush" title="Brush"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.2 12.3 18.6 3.6a1.9 1.9 0 0 1 2.7 2.7L12.7 14.8"/><path d="M10.2 12.3c-2.6-.5-4.4 1.1-4.8 3.400-.3 1.900-1.200 3-2.6 3.500 2.300 2 7 2.100 9-.5 1.100-1.400 1.300-2.800.900-3.900z"/></svg><span>Brush</span></label>
+<input type="radio" name="mode" id="mode-lasso"><label for="mode-lasso" title="Lasso"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="13" cy="9" rx="8.5" ry="5.8" transform="rotate(-12 13 9)"/><circle cx="7" cy="15" r="2"/><path d="M7.8 16.800c.8 1.900.3 3.500-1.400 4.700"/></svg><span>Lasso</span></label>
+<input type="radio" name="mode" id="mode-unselect"><label for="mode-unselect" title="Unselect"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 14.500 13.500 4.500a1.500 1.500 0 0 1 2.100 0l5 5a1.500 1.500 0 0 1 0 2.100L12 20.200H9.200l-5.700-5.700z"/><path d="m8.500 9.500 7.100 7.100M9.500 20.200H21"/></svg><span>Unselect</span></label>
 </div>
 <label class="size">Size<input type="range" id="size" min="6" max="90" value="28"></label>
 <div class="row">
-<button id="undo" disabled>Undo</button>
+<button id="undo" aria-label="Undo" title="Undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 4 10l5 5"/><path d="M4 10h10a6 6 0 0 1 0 12h-3" transform="translate(0 -2)"/></svg></button>
 <button id="fit">Fit</button>
-<button id="compare" disabled>Hold: before</button>
+<button id="compare" aria-label="Hold to see the original" title="Hold to see the original" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.500 2"/></svg></button>
 </div>
 <div class="row">
 <button id="share" hidden disabled>Share</button>
-<button id="save" disabled>Save</button>
+<button id="save" aria-label="Save" title="Save" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500v11M7.500 10.500 12 15l4.500-4.500"/><path d="M4 16.500V19a1.500 1.500 0 0 0 1.500 1.500h13A1.500 1.500 0 0 0 20 19v-2.500"/></svg></button>
 <button id="quick" disabled>Quick erase</button>
 <button id="erase" class="primary" disabled>Erase</button>
 </div>
