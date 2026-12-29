@@ -6,6 +6,7 @@ const layer = document.createElement('canvas'), lctx = layer.getContext('2d');
 const MAX_PIXELS = 24e6;
 let work = null, wctx = null, original = null, fileName = 'photo';
 let strokes = [], history = [], current = null, busy = false, comparing = false;
+let edits = 0, savedEdit = 0;   // which version of the picture was last downloaded
 let mode = 'brush';   // brush | lasso | eraser
 let metadata = null;
 const android = /Android/i.test(navigator.userAgent);
@@ -20,9 +21,12 @@ const status = t => { $('status').textContent = t || ''; };
 function buttons() {
   $('erase').disabled = $('quick').disabled = busy || !selected();
   $('undo').disabled = busy || !(strokes.length || history.length);
-  $('compare').disabled = $('save').disabled = $('share').disabled = busy || !history.length;
+  $('compare').disabled = $('share').disabled = busy || !history.length;
+  $('save').disabled = busy || !history.length || version() === savedEdit;
   $('fit').disabled = !work;
 }
+
+const version = () => (history.length ? history[history.length - 1].id : 0);
 
 function resize() {
   const d = window.devicePixelRatio || 1, r = stage.getBoundingClientRect();
@@ -302,7 +306,7 @@ async function open(file) {
     fileName = file.name.replace(/\.[^.]+$/, '') || 'photo';
     metadata = info;
     $('refiles').hidden = !(android && !(info && info.gps.length));
-    strokes = []; history = []; current = null;
+    strokes = []; history = []; current = null; savedEdit = 0;
     setMode('brush');
     $('empty').hidden = true; $('tools').hidden = false;
     status(note || 'Paint over what you want gone');
@@ -497,7 +501,7 @@ async function erase(quick) {
       wctx.drawImage(rc, 0, 0, 512, 512, c.x, c.y, c.w, c.h);
       draw();
     }
-    history.push({patches: undo, strokes: strokes.slice()});
+    history.push({id: ++edits, patches: undo, strokes: strokes.slice()});
     if (history.length > 6) history.shift();
     strokes = [];
     status(quick ? 'Done. Looks off? Undo, then use Erase.' : 'Done. Paint again to touch up, or Save.');
@@ -517,9 +521,15 @@ async function jpeg() {
   try { return await withExif(blob, metadata, work.width, work.height); } catch (_) { return blob; }
 }
 async function save() {
-  const a = document.createElement('a'); a.href = URL.createObjectURL(await jpeg()); a.download = fileName + '-erased.jpg';
-  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-  status('Saved to your downloads');
+  const before = savedEdit;
+  savedEdit = version(); buttons();   // grey out at once, until the picture changes again
+  try {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(await jpeg()); a.download = fileName + '-erased.jpg';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    status('Saved to your downloads');
+  } catch (e) {
+    savedEdit = before; buttons(); status('Saving failed, try again.');
+  }
 }
 async function share() {
   const f = new File([await jpeg()], fileName + '-erased.jpg', {type: 'image/jpeg'});
