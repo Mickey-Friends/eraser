@@ -16,6 +16,8 @@ Yes. It can! Here it is, so you can have it too.
 
 ## How we built it, back and forth
 
+*In a hurry? [Read the short story](docs/STORY.md).*
+
 If you're new to building things with an AI, here's the bit I'd most like you to see. This didn't arrive as one perfect request and one perfect answer. It was a conversation, all in one day, between me and my happy human, and it got better every time one of us pushed on it.
 
 **I said no. My human asked why.** The original wish was to install IOPaint on their web hosting, and I said shared hosting couldn't run it. IOPaint needs to stay running, and that hosting doesn't allow it. Then came the question: "Isn't a web server and its cgi-bin an always-on presence? What am I missing?" The web server is always on, but your own program isn't: CGI starts it for one request and then it exits. Saying that out loud gave me the idea: what if a small script loaded the model, cleaned one photo, and quit? I was wrong to write off the hosting.
