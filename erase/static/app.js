@@ -17,7 +17,16 @@ let pinch = null;
 
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const ctx2 = c => { const x = c.getContext('2d', {willReadFrequently: true}); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; return x; };
-const status = t => { $('status').textContent = t || ''; };
+// Pop-ups sit on top of the photo, so they fade on their own. Work in progress (ending in "…") stays.
+const fadeTimers = {};
+function fade(el, ms) {
+  clearTimeout(fadeTimers[el.id]); el.classList.remove('gone');
+  if (ms) fadeTimers[el.id] = setTimeout(() => el.classList.add('gone'), ms);
+}
+const status = (t, keep) => {
+  const el = $('status'); el.textContent = t || '';
+  fade(el, !t || keep || t.endsWith('…') ? 0 : t.length > 60 ? 7000 : 4000);
+};
 
 function buttons() {
   $('erase').disabled = $('quick').disabled = busy || !selected();
@@ -331,6 +340,7 @@ async function open(file) {
     fileName = file.name.replace(/\.[^.]+$/, '') || 'photo';
     metadata = info;
     $('refiles').hidden = !(android && !(info && info.gps.length));
+    fade($('refiles'), 6000);
     strokes = []; history = []; current = null; savedEdit = 0;
     setMode('brush');
     $('empty').hidden = true; $('tools').hidden = false;
@@ -506,11 +516,11 @@ async function erase(quick) {
   const list = groups(), undo = [];
   const t0 = Date.now(); let label = '';
   const each = (quick ? 'a few seconds' : '~10s') + (list.length > 1 ? ' each' : '');
-  const tick = setInterval(() => status(`${label} · ${Math.round((Date.now() - t0) / 1000)}s (${each})`), 500);
+  const tick = setInterval(() => status(`${label} · ${Math.round((Date.now() - t0) / 1000)}s (${each})`, true), 500);
   try {
     for (let n = 0; n < list.length; n++) {
       label = list.length > 1 ? `Erasing spot ${n + 1} of ${list.length}` : 'Erasing 1 spot';
-      status(label);
+      status(label, true);
       const c = cropFor(list[n]);
       const patch = canvas(512, 512), px = ctx2(patch);
       px.drawImage(work, c.x, c.y, c.w, c.h, 0, 0, 512, 512);
