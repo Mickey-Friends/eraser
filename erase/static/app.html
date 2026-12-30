@@ -37,7 +37,7 @@ footer button#share,footer button#save,footer button#quick,footer button#erase,f
 .tipname{position:fixed;z-index:10;pointer-events:none;background:#fff;color:#111;font:600 12px/1 system-ui,sans-serif;padding:5px 7px;border-radius:6px;white-space:nowrap;box-shadow:0 2px 8px #000a}
 #empty>*{flex:none}
 #credit{display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:10px;font-size:14px}
-#how{font-size:15px;line-height:1.8}#credit .models{font-size:12px;margin-top:8px;opacity:.75}#credit .models a{color:inherit}
+#how{font-size:min(15px,3.7vw);line-height:1.8}#credit .models{font-size:12px;margin-top:8px;opacity:.75}#credit .models a{color:inherit}
 #credit img{filter:invert(.85)}#credit a{color:#7fa9ff}
 </style></head><body>
 <header><label class="btn" id="openbtn" for="file" hidden>Open photo</label><div class="right"><button type="button" id="help" aria-label="Hold to see button names" title="Hold to see button names"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.3 9.3a2.8 2.8 0 1 1 4 2.6c-.9.45-1.3 1-1.3 2"/><path d="M12 17.200v.1"/></svg></button><button type="button" id="reset" data-label="Reset" aria-label="Reset" title="Reset: back to the start screen" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5"/><path d="M6.5 2.500v4.5H11"/></svg></button><form method="post" action="?a=logout" style="margin:0"><button id="signout" data-label="Sign out" aria-label="Sign out" title="Sign out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3.500H6A1.5 1.500 0 0 0 4.500 5v14A1.5 1.500 0 0 0 6 20.500h8"/><path d="M9.5 12H21M17 8l4 4-4 4"/></svg></button></form></div></header>
