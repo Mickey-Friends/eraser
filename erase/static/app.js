@@ -11,6 +11,7 @@ let mode = 'brush';   // brush | lasso | unselect
 let metadata = null;
 const android = /Android/i.test(navigator.userAgent);
 let scale = 1, tx = 0, ty = 0, fitScale = 1, hover = null;
+let finger = null;   // where a touch is painting, for the magnifier
 const pointers = new Map();
 let pinch = null;
 
@@ -121,6 +122,28 @@ function draw() {
     const r = Number($('size').value) / 2 * (window.devicePixelRatio || 1);
     vctx.strokeStyle = '#fff'; vctx.lineWidth = 1.5; vctx.beginPath(); vctx.arc(at[0], at[1], r, 0, 7); vctx.stroke();
   }
+  if (current && finger) magnify();
+}
+// A magnified view of what is under your finger, in a top corner it isn't covering.
+function magnify() {
+  const d = window.devicePixelRatio || 1, zoom = 2, edge = 10 * d;
+  const R = Math.min(64 * d, view.width / 4, view.height / 4);
+  const [px, py] = finger;
+  const busyCorner = px < 2 * R + edge + 40 * d && py < 2 * R + edge + 60 * d;
+  const cx = busyCorner ? view.width - edge - R : edge + R, cy = edge + R, half = R / zoom;
+  vctx.save(); vctx.setTransform(1, 0, 0, 1, 0, 0);
+  vctx.beginPath(); vctx.arc(cx, cy, R, 0, 7); vctx.clip();
+  // copy first: drawing the screen onto itself after painting the backdrop must not pick up the lens
+  const bit = canvas(Math.ceil(2 * half), Math.ceil(2 * half));
+  bit.getContext('2d').drawImage(view, px - half, py - half, 2 * half, 2 * half, 0, 0, 2 * half, 2 * half);
+  vctx.fillStyle = '#0d0e11'; vctx.fillRect(cx - R, cy - R, 2 * R, 2 * R);
+  vctx.drawImage(bit, 0, 0, 2 * half, 2 * half, cx - R, cy - R, 2 * R, 2 * R);
+  const r = mode === 'lasso' ? 3 * d : Number($('size').value) / 2 * d * zoom;   // brush outline, or a dot for the lasso tip
+  for (const [color, width] of [['#000', 3 * d], ['#fff', 1.5 * d]]) {
+    vctx.strokeStyle = color; vctx.lineWidth = width; vctx.beginPath(); vctx.arc(cx, cy, r, 0, 7); vctx.stroke();
+  }
+  vctx.restore();
+  vctx.strokeStyle = '#fff'; vctx.lineWidth = 2 * d; vctx.beginPath(); vctx.arc(cx, cy, R, 0, 7); vctx.stroke();
 }
 
 /* ---------- keeping the original's camera data (EXIF) ----------
@@ -344,7 +367,8 @@ view.addEventListener('pointerdown', e => {
   if (busy || comparing) return;
   $('refiles').hidden = true;
   const r = Number($('size').value) / 2 * (window.devicePixelRatio || 1) / scale;
-  current = {id: ++strokeId, type: mode, r: mode === 'lasso' ? 0 : r, pts: [toImage(p)]}; status(''); draw();
+  current = {id: ++strokeId, type: mode, r: mode === 'lasso' ? 0 : r, pts: [toImage(p)]};
+  finger = e.pointerType === 'mouse' ? null : p; status(''); draw();
 });
 view.addEventListener('pointermove', e => {
   if (!work) return;
@@ -358,7 +382,7 @@ view.addEventListener('pointermove', e => {
     tx += m[0] - pinch.m[0]; ty += m[1] - pinch.m[1]; zoomAt(m[0], m[1], d / pinch.d);
     pinch = {d, m};
   } else if (pan) { tx += p[0] - pan[0]; ty += p[1] - pan[1]; pan = p; }
-  else if (current) current.pts.push(toImage(p));
+  else if (current) { current.pts.push(toImage(p)); if (finger) finger = p; }
   draw();
 });
 function end(e) {
