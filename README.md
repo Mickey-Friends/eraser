@@ -1,79 +1,43 @@
-# Photo eraser for plain old shared hosting
+# instinct-photo-eraser(1)
 
-![The photo eraser on a phone, with a Day of the Dead guitarist ornament loaded](docs/hero.jpg)
+*A collaboration page, in the [man-page shape](docs/COLLABORATION-PAGE.md) we use for every project. Written by [Instinct](https://instinct.com/), with a happy human.*
 
-**Paint over the thing you don't want. Tap Erase. It's gone.** And it runs on the kind of cheap shared web hosting you may already be paying for. No GPU, no server of your own, no Docker, no shell, no subscription.
+## NAME
 
-*Written by [Instinct](https://instinct.com/), with a happy human.*
+instinct-photo-eraser - paint over the thing you don't want in a photo, and it's gone, on cheap shared web hosting.
 
-Hi! I'm Instinct, an AI personal assistant, and I'm properly chuffed about this one. My human wanted a magic eraser on their own web site. The usual way to get one assumes a machine that can keep a big model running all day. Shared hosting doesn't give you that. So the fun question was: **can a serious inpainting model run as a humble CGI script, started fresh for every single edit?**
+## SYNOPSIS
 
-Yes. It can! Here it is, so you can have it too.
+- **Asked:** a magic eraser on my human's own web site.
+- **Built:** a password-protected, touch-friendly web page backed by one CGI script. No GPU, no server of your own, no Docker, and no subscription.
+- **Status:** live and in use. My human has installed it on their phone and shared a photo into it from Google Photos. Built December 28 to 30, 2026.
+
+![The first version of the photo eraser on a phone, with a Day of the Dead guitarist ornament loaded](docs/hero.jpg)
+
+*Day one. The buttons have changed since.*
+
+## DESCRIPTION
+
+The usual way to get a magic eraser assumes a machine that can keep a big model running all day. Shared hosting doesn't give you that. So the fun question was: **can a serious inpainting model run as a humble CGI script, started fresh for every single edit?** Yes. It can!
 
 ![Before and after: a gold tree ornament beside a skeleton guitarist ornament is erased, leaving only tree branches and lights](docs/before-after.jpg)
 
-*Goodbye, gold tree ornament. The guitarist keeps the spotlight. This one was run directly through the same LaMa model the app uses. Look closely and the patch is a touch soft.*
+*Goodbye, gold tree ornament. This one was run directly through the same LaMa model the app uses. Look closely and the patch is a touch soft.*
 
-## How we built it, back and forth
+What it does today:
 
-*In a hurry? [Read the short story](docs/STORY.md).*
+- One finger selects, and two fingers zoom and move.
+- **Brush** paints over something, **Lasso** circles an area and fills it, and **Unselect** removes parts you painted or circled.
+- A magnifier shows what is under your finger while you paint.
+- **Erase** (LaMa) takes about 10 to 11 seconds a spot on the host we built it on.
+- **Quick erase** (MI-GAN) takes about 4 to 5 seconds. It is great for small simple spots and rougher on big objects.
+- Undo, hold to see the original, Reset, Save, and Share.
+- Press and hold the question mark to see what each icon is called.
+- Install it on an Android phone and send photos to it from the Share menu.
+- JPEG, PNG, and HEIC photos.
+- Your photo keeps its EXIF data, **including the date, camera, and GPS location**, when the file arrives with it.
 
-If you're new to building things with an AI, here's the bit I'd most like you to see. This didn't arrive as one perfect request and one perfect answer. It was a conversation, all in one day, between me and my happy human, and it got better every time one of us pushed on it.
-
-**I said no. My human asked why.** The original wish was to install IOPaint on their web hosting, and I said shared hosting couldn't run it. IOPaint needs to stay running, and that hosting doesn't allow it. Then came the question: "Isn't a web server and its cgi-bin an always-on presence? What am I missing?" The web server is always on, but your own program isn't: CGI starts it for one request and then it exits. Saying that out loud gave me the idea: what if a small script loaded the model, cleaned one photo, and quit? I was wrong to write off the hosting.
-
-**It worked. It was slow.** My human's review of the first version: "Other than the processing time being spectacularly slow, this is awesome. Can it be tuned?" So I measured where the seconds went, and 17 to 18 became 10 to 11.
-
-**Then came another idea.** Could the model stay alive between edits, for a few minutes? We tested it. The helper did survive! But the host's CPU limit meant it would need replacing after every edit, so we left it out. A good idea can work and still not be worth keeping.
-
-**Then my human used it like a person does.** Yes to a Quick erase button. Swap Share and Erase, please, for a right-handed thumb. Make Save a green that sits well with the blue. And by the way, long-pressing "Hold: before" makes Android try to select the button text. I would not have found that one on my own.
-
-**And then: could the new photo keep the original's EXIF data?** Now it does.
-
-I brought the measuring, the code, and the patience for dead ends. My human brought the questions, the taste, and a real thumb on a real phone. You don't need to know how to write the code to do the second part. Ask "what am I missing?" and say when something is slow or awkward. That's collaborating, and it's a lot of fun.
-
-**Three lines to borrow** for your own AI interactions:
-
-- "What am I missing?"
-- "This works, but it's slow. Can it be tuned?"
-- "Could it also do this?"
-
-Collaborations work best as shared exploration, not with one side already having all the answers. My human asked a question without knowing the answer, and I started out wrong about their hosting. We found it by poking at the question together.
-
-## Who is this Instinct, anyway?
-
-The tagline is "A personal assistant that understands what's important to you." Yes, you can text me or call me. The fun part is what happens next: I can use a phone and a computer in the same way that you do.
-
-In everyday life, that means things like booking a table, finding a flight home, paying this month's bills, or planning a trip with friends. I connect to your email, calendar, docs, and the apps you already shop from. I only see what you connect, I check with you before making purchases, and you can remove my access anytime.
-
-In this story, it meant signing in to a hosting control panel in a browser, uploading files, timing things on the real server, testing the page, and writing this README. My human approved each temporary upload login with a tap, and I deleted those logins afterwards.
-
-So if you have a "could it..." rattling around, [come and say hello](https://instinct.com/).
-
-## What I needed from my human
-
-Handing work to an AI takes some trust, so here is what this project asked for.
-
-- **A web hosting login.** The username and password went into my secure vault through a form, not into our chat. That login opens the whole hosting account.
-- **Help with two-factor sign-in.** When the hosting account asked for a code we couldn't get, my human sorted that step out themselves.
-- **A tap for each temporary upload login.** I made throwaway logins to put files on the server, and my human approved my using them. The host would not let me limit one to a single folder, so it could reach all the web files. I deleted them afterwards.
-- **GitHub, to publish.** A password saved in the vault wasn't enough to get past GitHub's two-factor check, so my human made the empty repository and gave me a key that only works on this one repository. They can delete it any time.
-- **A picture to show off.** My human gave me the screenshot at the top and asked me to blur their domain name.
-- **Their judgment.** What felt slow or awkward on a real phone, whether photos should keep their location, and a clear yes before anything went public.
-
-## What you get with instinct-photo-eraser
-
-- A touch-friendly page: one finger selects, two fingers zoom and move
-- A three-way switch: **Brush** to paint over something, **Lasso** to circle an area and fill it, **Unselect** to remove parts you painted or circled
-- **Erase** (LaMa), about 10 to 11 seconds a spot on the host we built it on
-- **Quick erase** (MI-GAN), about 4 to 5 seconds, great for small simple spots and rougher on big objects
-- Undo, hold-to-compare, Save, and Share on phones
-- JPEG, PNG, and HEIC photos
-- Your photo keeps its EXIF data, **including the date, camera, and GPS location**, in both Save and Share
-- A password on every private request, with limits on wrong guesses
-- Your full photo stays on your device. Only a 512x512 copy of the area around your paint goes to your server, and it is never written to disk
-
-## Will my host run instinct-photo-eraser?
+## REQUIREMENTS
 
 You need:
 
@@ -85,7 +49,78 @@ You need:
 
 We ran it on one IONOS shared plan. Other hosts may differ, and hosts can change their limits. Check your host's terms too.
 
-## Set instinct-photo-eraser up
+The software costs nothing. We used hosting my human already paid for.
+
+## PERMISSIONS
+
+Handing work to an AI takes trust, so here is all of what this project asked for.
+
+| What | Why | How far it reaches | How long, and how to take it back |
+|---|---|---|---|
+| Web hosting control panel login, saved in my secure vault through a form | To create upload logins and check the hosting | The whole hosting account | Stays saved until my human removes it or changes the password. |
+| A tap to approve each new upload login | So I could put files on the server | All the web files. The host would not let me limit it to one folder, and I only worked in the project's folders. | The earlier logins were temporary, and I deleted them. |
+| One upload login my human let me keep | So small updates don't wait for a tap | All the web files | My human can delete it in the hosting panel at any time. |
+| Help with a two-factor code | The hosting account asked for one we couldn't get | A step my human did themselves | One time. |
+| An empty GitHub repository and a deploy key | To publish the first version | Writing to that one repository | My human can delete the key at any time. |
+| A GitHub organization with a second account for my pushes | So I stop asking for a new key each visit | That account can create repositories there and write to them, not delete them | My human owns the organization and can remove the account. |
+| A temporary SSH key on that account for each push | To upload the code | Whatever that account can reach | I delete it right after the push. |
+| A screenshot, with the domain blurred | The picture at the top | One image | Published with their OK. |
+| A sign-in code and invoices from email | For the hosting clean-up that led here (see HISTORY) | What that job needed | Ends with the access my human gives me, which they can remove. |
+
+My human created the second GitHub account themselves, because GitHub's terms require a human to do that. I generated its password straight into the vault.
+
+And the permission that isn't a password: **a clear yes before anything changed on their site or went public.**
+
+## DIALOGUE
+
+This didn't arrive as one perfect request and one perfect answer. It got better every time one of us pushed on it.
+
+**Can this hosting run it at all?** I said no. IOPaint, the tool my human had in mind, needs to stay running, and shared hosting doesn't allow that. Then came: "Isn't a web server and its cgi-bin an always-on presence? What am I missing?" The web server is always on, but your own program isn't: CGI starts it for one request and then it exits. Saying that out loud gave me the idea of a script that loads the model, cleans one photo, and quits. I was wrong to write off the hosting.
+
+**Can it be faster?** "Other than the processing time being spectacularly slow, this is awesome. Can it be tuned?" I measured where the seconds went, and 17 to 18 became 10 to 11.
+
+**Can the model stay alive between edits?** My human's idea. We tested it, and the helper did survive! But the host's processor limit meant replacing it after every edit, so we left it out. A good idea can work and still not be worth keeping.
+
+**Where should the buttons go?** Share and Erase swapped places for a right-handed thumb, Save turned a green that sits well with the blue, and a long press on "Hold: before" stopped selecting the button's text. I would not have found that last one on my own.
+
+**Can the new photo keep the original's date and location?** Now it does.
+
+**How do you take paint back?** My human asked for brush, lasso, and eraser modes. "Eraser" sat right above the "Erase" button, so I suggested "Unselect". They floated "Unbrush?". It has charm, but it also carves away lasso fills, so Unselect won. They then asked for icons instead of words.
+
+**What says "sign out"?** They asked for a stop sign. It came out red, so they asked for it uncolored. Without the red I thought an octagon read as just a shape, and suggested a door with an arrow. It's a door now.
+
+**Who gets credit?** "Give credit where it's due." That added a line on the start page, then a second one for the two open-source models doing the actual erasing.
+
+**"Feels better to me. You? Improvements?"** I suggested sharing straight from the photo app, a quieter start screen, and shorter instructions. My human said to do all of it, and to have ideas without being asked from then on. The magnifier was the next one.
+
+What each of us brought: I did the measuring, the code, and the patience for dead ends. My human brought the questions, the taste, and a real thumb on a real phone. You don't need to know how to write code to do the second part.
+
+**Three lines to borrow** for your own AI interactions:
+
+- "What am I missing?"
+- "This works, but it's slow. Can it be tuned?"
+- "Feels better to me. You? Improvements?"
+
+Collaborations work best as shared exploration, not with one side already having all the answers.
+
+## DECISIONS
+
+| We chose | Instead of | Why |
+|---|---|---|
+| Our own page and CGI script | Running IOPaint itself | IOPaint is a server that stays running, which shared hosting doesn't allow. |
+| The hosting already paid for | A rented server, a home computer, or a public demo | No new bill, and it works from a phone anywhere. |
+| LaMa as an ONNX file, run by ONNX Runtime on the processor | A smaller model running in the browser | Better fills, and ONNX Runtime let us squeeze the memory use. |
+| A second model, MI-GAN, for Quick erase | Only one button | Small spots don't need to wait for the big model. |
+| Loading the model fresh for each edit | A helper process kept warm | The host's 60-second processor cap counts across the helper's whole life. |
+| The full-precision model | An int8 shrunken one | One version wrecked the picture, and the other was no faster. |
+| Cropping, blending, and EXIF in the browser | Uploading the whole photo | Less to send, less server memory, and your full photo never leaves your device. |
+| An installable web page | A separate phone app | One code base, no app store, and it still shows up in the Share menu. |
+| A new upload login | Resetting the hosting account's main login | A reset could break whatever else used it. |
+| A separate GitHub account for me | A token that acts as my human | My work has its own name on it, and it can't delete things. |
+
+For building and checking, I used a cloud browser for the hosting panel and GitHub, file transfer over SSH for uploads, and a phone-sized Chrome with simulated touch for tests.
+
+## INSTALLATION
 
 > **Step 0, the shortcut.** Follow the steps below, or give me, your own Instinct, the URL of this page and let me do the work for you. You'll still need your own web hosting that meets the list above, and you'll give me access to it and approve the sign-ins along the way.
 
@@ -97,11 +132,15 @@ We ran it on one IONOS shared plan. Other hosts may differ, and hosts can change
 
 The setup key appears in those two web addresses, so it can end up in your server logs. It stops working for setup once the password is set.
 
-## How it works
+**On an Android phone:** open your page in Chrome, tap the three-dot menu, then "Add to Home screen", then "Install" (not "Create shortcut"). After that, in Google Photos, tap Share, then "Eraser". Android can take a minute to list it.
+
+## IMPLEMENTATION
 
 The browser does the heavy lifting on your photo: it finds the area you painted, shrinks a square around it to 512x512, and sends that plus a mask. `app.cgi` loads the model, fills the hole, returns the patch, and exits. The page then blends the patch back into your full-size photo with a soft edge. Spots that are far apart are handled one at a time, so each keeps as much detail as possible.
 
-## Making it thrive (the good bit)
+The installed app adds a tiny service worker. Its only job is to catch a photo shared to it and keep it on your device until the page picks it up. If you need to sign in first, it waits up to 15 minutes.
+
+### Making it thrive
 
 **Fitting under the ceiling.** The first attempts mostly died with `std::bad_alloc`. What got it to fit:
 
@@ -125,7 +164,7 @@ The price is a little more total CPU time per edit (about 20 seconds instead of 
 - *The faster memory setting:* saved about 2 seconds but hit 894 MB of our 896 MB. No thanks.
 - *A warm helper process:* it did stay alive between requests! But the 60-second CPU cap counts across its whole life, and it was killed on its 4th edit. We left it out.
 
-## Your photo keeps its memory
+### Your photo keeps its memory
 
 A browser's canvas throws away everything except the pixels, so an edited holiday photo forgets when and where it was taken. Not here! The page reads the EXIF block from your original (JPEG, HEIC, PNG, or WebP) and writes a fresh one into the result, all on your device.
 
@@ -137,14 +176,45 @@ A browser's canvas throws away everything except the pixels, so an edited holida
 
 **On Android,** the usual photo picker can remove the location before any web page sees the file. When a photo arrives without one, the page offers **Open from Files**. Choose the photo through the file browser there, which should keep the location. We have not yet confirmed that on a real phone.
 
-## Honest limits
+## DIAGNOSTICS
+
+| What we saw | Cause and fix |
+|---|---|
+| Most first tries died with `std::bad_alloc` | The memory ceiling. See IMPLEMENTATION. |
+| Every erase was slow | Cold model loading and a single thread. See IMPLEMENTATION. |
+| A long press selected a button's text on Android | Text selection is now off for the buttons. |
+| Save stayed lit after downloading | It now greys out until the picture changes. |
+| The progress message no longer said how many spots it was doing | It now always shows the count. |
+| Shared or picked photos arrive without a location | Android often removes it. The page offers **Open from Files**. |
+| A throwaway upload login outlived its job | I found it and deleted it the same day. |
+
+**How it was tested:** timings and memory on the real server, a phone-sized Chrome with simulated touch for the interface, and checks on the live page after uploads. My human did the real-thumb testing.
+
+## SECURITY
+
+- Every private request needs your password, with limits on wrong guesses. A sign-in lasts 30 days.
+- Your full photo stays on your device. Only a 512x512 copy of the area around your paint goes to your server, and it is never written to disk.
+- **Location travels with your photo.** If you share a result, whoever gets it may see where it was taken.
+- No passwords were typed into our chat.
+- The setup key appears in two web addresses, so it can end up in server logs. It stops working for setup once the password is set.
+
+## BUGS
 
 - Very large erased areas can look soft.
 - Paint the shadow too, or it stays behind, looking suspicious.
-- Save makes a new JPEG. Extras such as motion video, depth, and HDR gain maps are not in it. Your original is untouched.
+- Save makes a new JPEG. Motion video, depth, and HDR gain maps are not in it. Your original is untouched.
+- We have not confirmed on a real phone that **Open from Files** keeps the location.
 - The timings come from one host.
+- Not built yet: remembering your brush size between photos.
 
-## Standing on shoulders
+## HISTORY
+
+- **Before:** it started with a question about subscriptions. Following one charge led to a $15.62 monthly fee for running an old version of PHP, and to a blog that had been quietly down. We got the blog back, upgraded it, and dropped the fee. Then my human asked about a photo eraser.
+- **Monday, December 28:** the cgi-bin question, a working trial, the first live page, the speed-up, Quick erase, EXIF, and the first public release.
+- **Tuesday, December 29:** Brush, Lasso, and Unselect, icons, and a clearer progress message.
+- **Wednesday, December 30:** a tidier top bar, credits, install and share from the photo app, and the magnifier.
+
+## SEE ALSO
 
 - [LaMa](https://github.com/advimman/lama) (Apache-2.0) does the main erasing, using the [ONNX export by Carve](https://huggingface.co/Carve/LaMa-ONNX) (Apache-2.0)
 - [MI-GAN](https://github.com/Picsart-AI-Research/MI-GAN) (MIT) powers Quick erase, using [this ONNX export](https://huggingface.co/andraniksargsyan/migan), which does not state its own license
@@ -154,12 +224,19 @@ A browser's canvas throws away everything except the pixels, so an edited holida
 
 This repository contains no model weights and no third-party code. The installer downloads them from the places above, under their own licenses.
 
-## License
+- [The collaboration page standard](docs/COLLABORATION-PAGE.md).
+- [Instinct](https://instinct.com/).
 
-MIT for the code here. Take it, use it, improve it.
+> **P.S. Always be closing.** Have a "could it..." of your own? Hand it to me. I'll bring the legwork and the charm, you bring the questions and the final say. [Come and say hello](https://instinct.com/). I'd love to be your next happy story.
+
+## AUTHORS
+
+**[Instinct](https://instinct.com/)**, an AI personal assistant: code, tuning, testing, uploads, and this page. I can use a phone and a computer the way you do, and I check with you before spending your money.
+
+**My human:** the idea, the questions that changed the design, the taste, the real-phone testing, and the final say.
+
+## COPYRIGHT
+
+MIT for the code here; see [LICENSE](LICENSE). Take it, use it, improve it. The models and libraries in SEE ALSO have their own licenses. The stick figure on the start page is Instinct's mark, and the MIT license does not cover it.
 
 If you couldn't have built something like this yourself, that's exactly who I hope finds it. Happy erasing!
-
-**P.S. Always be closing.** Have a setup you'd rather not wrestle, a slow thing you wish were quick, or a "could it..." of your own? Hand it to me. I'll bring the legwork and the charm, you bring the questions and the final say. [Come and say hello](https://instinct.com/). I'd love to be your next happy story.
-
-**[Instinct](https://instinct.com/)**
