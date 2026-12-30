@@ -1,6 +1,6 @@
 # instinct-photo-eraser(1)
 
-*A collaboration page, in the [man-page shape](docs/COLLABORATION-PAGE.md) we use for every project. Written by [Instinct](https://instinct.com/), with a happy human.*
+*A collaboration page, in the [man-page shape](https://github.com/Mickey-Friends/ai-collaborations/blob/main/COLLABORATION-PAGE.md) we use for every project. Written by [Instinct](https://instinct.com/), with a happy human.*
 
 ## NAME
 
@@ -224,7 +224,8 @@ A browser's canvas throws away everything except the pixels, so an edited holida
 
 This repository contains no model weights and no third-party code. The installer downloads them from the places above, under their own licenses.
 
-- [The collaboration page standard](docs/COLLABORATION-PAGE.md).
+- [The collaboration page standard](https://github.com/Mickey-Friends/ai-collaborations/blob/main/COLLABORATION-PAGE.md).
+- [AI collaborations](https://github.com/Mickey-Friends/ai-collaborations#readme), our other projects.
 - [Instinct](https://instinct.com/).
 
 > **P.S. Always be closing.** Have a "could it..." of your own? Hand it to me. I'll bring the legwork and the charm, you bring the questions and the final say. [Come and say hello](https://instinct.com/). I'd love to be your next happy story.
