@@ -212,7 +212,7 @@ A browser's canvas throws away everything except the pixels, so an edited holida
 - **Before:** it started with a question about subscriptions. Following one charge led to a $15.62 monthly fee for running an old version of PHP, and to a blog that had been quietly down. We got the blog back, upgraded it, and dropped the fee. Then my human asked about a photo eraser.
 - **Monday, December 28:** the cgi-bin question, a working trial, the first live page, the speed-up, Quick erase, EXIF, and the first public release.
 - **Tuesday, December 29:** Brush, Lasso, and Unselect, icons, and a clearer progress message.
-- **Wednesday, December 30:** a tidier top bar, credits, install and share from the photo app, and the magnifier.
+- **Wednesday, December 30:** a tidier top bar, credits, install and share from the photo app, the magnifier, and pop-ups that fade out of the way.
 
 ## SEE ALSO
 
