@@ -619,6 +619,9 @@ $('help').addEventListener('contextmenu', e => e.preventDefault());
 for (const m of ['brush', 'lasso', 'unselect']) $('mode-' + m).addEventListener('change', () => { setMode(m); status(HINT[m]); draw(); });
 $('size').addEventListener('input', () => { hover = [view.width / 2, view.height / 2]; draw(); });
 $('size').addEventListener('change', () => { hover = null; draw(); });
+// Remember the brush size on this device. Storage can be blocked, so never depend on it.
+try { const v = Number(localStorage.getItem('erase-size')); if (v) $('size').value = v; } catch (_) {}
+$('size').addEventListener('input', () => { try { localStorage.setItem('erase-size', $('size').value); } catch (_) {} });
 const cmp = on => { if (!history.length) return; comparing = on; draw(); };
 $('compare').addEventListener('pointerdown', () => cmp(true));
 // Stops Android treating a long press as text selection, which would cancel the hold.

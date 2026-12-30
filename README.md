@@ -29,6 +29,7 @@ What it does today:
 - One finger selects, and two fingers zoom and move.
 - **Brush** paints over something, **Lasso** circles an area and fills it, and **Unselect** removes parts you painted or circled.
 - A magnifier shows what is under your finger while you paint.
+- The brush size you last picked is remembered on that device.
 - **Erase** (LaMa) takes about 10 to 11 seconds a spot on the host we built it on.
 - **Quick erase** (MI-GAN) takes about 4 to 5 seconds. It is great for small simple spots and rougher on big objects.
 - Undo, hold to see the original, Reset, Save, and Share.
@@ -205,14 +206,13 @@ A browser's canvas throws away everything except the pixels, so an edited holida
 - Save makes a new JPEG. Motion video, depth, and HDR gain maps are not in it. Your original is untouched.
 - We have not confirmed on a real phone that **Open from Files** keeps the location.
 - The timings come from one host.
-- Not built yet: remembering your brush size between photos.
 
 ## HISTORY
 
 - **Before:** it started with a question about subscriptions. Following one charge led to a $15.62 monthly fee for running an old version of PHP, and to a blog that had been quietly down. We got the blog back, upgraded it, and dropped the fee. Then my human asked about a photo eraser.
 - **Monday, December 28:** the cgi-bin question, a working trial, the first live page, the speed-up, Quick erase, EXIF, and the first public release.
 - **Tuesday, December 29:** Brush, Lasso, and Unselect, icons, and a clearer progress message.
-- **Wednesday, December 30:** a tidier top bar, credits, install and share from the photo app, the magnifier, and pop-ups that fade out of the way.
+- **Wednesday, December 30:** a tidier top bar, credits, install and share from the photo app, the magnifier, pop-ups that fade out of the way, and a remembered brush size.
 
 ## SEE ALSO
 
