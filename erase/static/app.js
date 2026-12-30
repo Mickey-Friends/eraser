@@ -479,10 +479,11 @@ async function erase(quick) {
   busy = true; hover = null; buttons();
   const list = groups(), undo = [];
   const t0 = Date.now(); let label = '';
-  const tick = setInterval(() => status(`${label} ${Math.round((Date.now() - t0) / 1000)}s (${quick ? 'a few seconds' : 'about 10s'} each)`), 500);
+  const each = (quick ? 'a few seconds' : 'about 10s') + (list.length > 1 ? ' each' : '');
+  const tick = setInterval(() => status(`${label} · ${Math.round((Date.now() - t0) / 1000)}s (${each})`), 500);
   try {
     for (let n = 0; n < list.length; n++) {
-      label = list.length > 1 ? `Erasing spot ${n + 1} of ${list.length}…` : 'Erasing…';
+      label = list.length > 1 ? `Erasing spot ${n + 1} of ${list.length}` : 'Erasing 1 spot';
       status(label);
       const c = cropFor(list[n]);
       const patch = canvas(512, 512), px = ctx2(patch);
