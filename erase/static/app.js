@@ -24,7 +24,8 @@ function buttons() {
   $('compare').disabled = $('share').disabled = busy || !history.length;
   $('save').disabled = busy || !history.length || version() === savedEdit;
   $('fit').disabled = !work;
-  $('reset').disabled = busy || !work;
+  $('reset').disabled = busy;
+  $('reset').hidden = $('openbtn').hidden = !work;
 }
 
 const version = () => (history.length ? history[history.length - 1].id : 0);
@@ -597,4 +598,18 @@ stage.addEventListener('dragover', e => e.preventDefault());
 stage.addEventListener('drop', e => { e.preventDefault(); open(e.dataTransfer.files[0]); });
 new ResizeObserver(resize).observe(stage);
 buttons();
+
+/* ---------- installed app: photos shared from other apps ----------
+   The service worker keeps a shared photo on this device; we pick it up here.
+   It never goes to the server. */
+async function takeShared() {
+  if (!window.caches) return;
+  const c = await caches.open('shared'), r = await c.match('shared-photo');
+  if (!r) return;
+  await c.delete('shared-photo');
+  if (Date.now() - Number(r.headers.get('X-At')) > 15 * 60000) return;   // stale, e.g. left behind at the sign-in page
+  open(new File([await r.blob()], decodeURIComponent(r.headers.get('X-Name')), {type: r.headers.get('Content-Type')}));
+}
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('?a=sw').catch(() => {});
+takeShared().catch(() => status('The shared photo could not be opened. Use Choose a photo.'));
 })();

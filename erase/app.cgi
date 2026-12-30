@@ -123,6 +123,17 @@ HTML = "text/html; charset=utf-8"
 def main():
     c = load_config()
 
+    # Public app files (no secrets): Android needs them to install the app.
+    public = {"manifest": ("manifest.json", "application/manifest+json"), "sw": ("sw.js", "application/javascript; charset=utf-8"),
+              "icon192": ("icon-192.png", "image/png"), "icon512": ("icon-512.png", "image/png")}
+    if ACTION in public and METHOD in ("GET", "HEAD"):
+        with open(os.path.join(H, "static", public[ACTION][0]), "rb") as f:
+            out("200 OK", public[ACTION][1], f.read(), ["Cache-Control: no-cache"])
+
+    # A shared photo is normally caught on the phone and never gets here. If it does, drop it.
+    if ACTION == "share" and METHOD == "POST":
+        out("303 See Other", "text/plain", "", ["Location: ./"])
+
     if ACTION == "setup":  # one-time: sets the password, then this route closes for good
         if not c.get("setup"):
             out("404 Not Found", "text/plain", "Not found")
