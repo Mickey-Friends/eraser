@@ -24,6 +24,7 @@ function buttons() {
   $('compare').disabled = $('share').disabled = busy || !history.length;
   $('save').disabled = busy || !history.length || version() === savedEdit;
   $('fit').disabled = !work;
+  $('reset').disabled = busy || !work;
 }
 
 const version = () => (history.length ? history[history.length - 1].id : 0);
@@ -479,7 +480,7 @@ async function erase(quick) {
   busy = true; hover = null; buttons();
   const list = groups(), undo = [];
   const t0 = Date.now(); let label = '';
-  const each = (quick ? 'a few seconds' : 'about 10s') + (list.length > 1 ? ' each' : '');
+  const each = (quick ? 'a few seconds' : '~10s') + (list.length > 1 ? ' each' : '');
   const tick = setInterval(() => status(`${label} · ${Math.round((Date.now() - t0) / 1000)}s (${each})`), 500);
   try {
     for (let n = 0; n < list.length; n++) {
@@ -548,6 +549,38 @@ $('undo').addEventListener('click', () => {
   status(''); draw(); buttons();
 });
 $('fit').addEventListener('click', fit);
+
+/* ---------- reset: back to the start screen ---------- */
+$('reset').addEventListener('click', () => {
+  if (busy || !work) return;
+  if (history.length && version() !== savedEdit && !confirm('Discard the unsaved erases and start over?')) return;
+  work = wctx = original = metadata = current = pinch = pan = hover = null;
+  strokes = []; history = []; savedEdit = 0; comparing = false; fileName = 'photo';
+  pointers.clear(); setMode('brush');
+  $('empty').hidden = false; $('tools').hidden = true; $('refiles').hidden = true;
+  status(''); draw(); buttons();
+});
+
+/* ---------- hold "?" to see what the buttons are ---------- */
+function names(on) {
+  document.querySelectorAll('.tipname').forEach(t => t.remove());
+  if (!on) return;
+  for (const el of document.querySelectorAll('[data-label]')) {
+    const r = el.getBoundingClientRect();
+    if (!r.width) continue;   // not on screen
+    if (el.htmlFor && $(el.htmlFor).checked) continue;   // the active mode already shows its name
+    const t = document.createElement('div'); t.className = 'tipname'; t.textContent = el.dataset.label; document.body.appendChild(t);
+    const w = t.offsetWidth, below = el.closest('header');
+    t.style.left = Math.min(Math.max(r.left + r.width / 2 - w / 2, 4), innerWidth - w - 4) + 'px';
+    t.style.top = (below ? r.bottom + 4 : r.top - t.offsetHeight + 4) + 'px';
+  }
+}
+$('help').addEventListener('pointerdown', () => names(true));
+$('help').addEventListener('touchstart', e => e.preventDefault(), {passive: false});
+for (const ev of ['pointerup', 'pointerleave', 'pointercancel', 'blur']) $('help').addEventListener(ev, () => names(false));
+$('help').addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') names(true); });
+$('help').addEventListener('keyup', () => names(false));
+$('help').addEventListener('contextmenu', e => e.preventDefault());
 for (const m of ['brush', 'lasso', 'unselect']) $('mode-' + m).addEventListener('change', () => { setMode(m); status(HINT[m]); draw(); });
 $('size').addEventListener('input', () => { hover = [view.width / 2, view.height / 2]; draw(); });
 $('size').addEventListener('change', () => { hover = null; draw(); });
