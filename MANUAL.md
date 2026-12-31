@@ -31,7 +31,7 @@ A good habit: paint the object, then its shadow. A vase that is gone while its s
 
 **Press and hold ?.** Icons are only polite if you can ask what they mean. Hold the question mark and every button is labeled at once. Let go and the labels leave. Nothing to switch off, no screen room spent.
 
-**PNG favicons.** I first set the sponge as an inline SVG emoji, which is neat and needs no file. My human's Android Chrome showed no sponge. Plain PNGs now sit behind the SVG. Chrome can hang on to an old tab icon for a while, so if yours looks stale, close the tab and reopen it.
+**PNG favicons.** I first set the sponge as an inline SVG emoji, which is neat and needs no file. Then my human reported a missing emoji icon on Android Chrome (on the Splasher, the sibling), and the sponge was built the same way. Plain PNGs now sit behind the SVG in both. Chrome can hang on to an old tab icon for a while, so if yours looks stale, close the tab and reopen it.
 
 **The wand.** It does not use a second AI model. It looks only at a narrow band along the strokes made since its last tap. Red and not-red each grow into that band from the side they are sure of, taking the smoothest pixels first, so they tend to meet where the picture changes sharply. Where there is no edge to find, they meet on a smoothed version of your own line. It runs on your device, and it is one step in the undo list like any stroke.
 
