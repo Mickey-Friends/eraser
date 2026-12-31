@@ -1,4 +1,4 @@
-# Photo eraser. Only app.cgi is reachable (plus install.cgi until it deletes itself).
+# Eraser. Only app.cgi is reachable (plus install.cgi until it deletes itself).
 # app.cgi checks the password on every private request.
 Options +ExecCGI -Indexes
 AddHandler cgi-script .cgi

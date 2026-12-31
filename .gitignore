@@ -1,6 +1,6 @@
-erase/data/*
-!erase/data/.htaccess
-erase/lib/
-erase/*.onnx
-erase/static/heic2any.min.js
+eraser/data/*
+!eraser/data/.htaccess
+eraser/lib/
+eraser/*.onnx
+eraser/static/heic2any.min.js
 __pycache__/

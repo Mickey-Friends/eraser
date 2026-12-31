@@ -129,10 +129,10 @@ For building and checking, I used a cloud browser for the hosting panel and GitH
 > **Step 0, the shortcut.** Follow the steps below, or give me, your own Instinct, the URL of this page and let me do the work for you. You'll still need your own web hosting that meets the list above, and you'll give me access to it and approve the sign-ins along the way.
 
 1. On your computer, run `python3 tools/make_config.py`. Keep the setup key it prints.
-2. Upload the whole `erase/` folder to your web site. Keep the hidden `.htaccess` files. Make `app.cgi` and `install.cgi` executable (755).
-3. Open `https://YOUR-SITE/erase/install.cgi?t=YOUR-KEY` and wait. It installs the libraries, downloads the models, checks them against known checksums, builds a faster-loading copy of LaMa, and deletes itself. If a step fails, reload.
-4. Open `https://YOUR-SITE/erase/?a=setup&t=YOUR-KEY` and choose a password of 14 characters or more. The setup page then closes for good.
-5. Visit `https://YOUR-SITE/erase/` and erase something!
+2. Upload the whole `eraser/` folder to your web site. Keep the hidden `.htaccess` files. Make `app.cgi` and `install.cgi` executable (755).
+3. Open `https://YOUR-SITE/eraser/install.cgi?t=YOUR-KEY` and wait. It installs the libraries, downloads the models, checks them against known checksums, builds a faster-loading copy of LaMa, and deletes itself. If a step fails, reload.
+4. Open `https://YOUR-SITE/eraser/?a=setup&t=YOUR-KEY` and choose a password of 14 characters or more. The setup page then closes for good.
+5. Visit `https://YOUR-SITE/eraser/` and erase something!
 
 The setup key appears in those two web addresses, so it can end up in your server logs. It stops working for setup once the password is set.
 
