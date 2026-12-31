@@ -31,6 +31,7 @@ const status = (t, keep) => {
 function buttons() {
   $('erase').disabled = $('quick').disabled = busy || !selected();
   $('undo').disabled = busy || !(strokes.length || history.length);
+  $('snap').disabled = busy || !canSnap();
   $('compare').disabled = $('share').disabled = busy || !history.length;
   $('save').disabled = busy || !history.length || version() === savedEdit;
   $('fit').disabled = !work;
@@ -58,6 +59,7 @@ function zoomAt(x, y, factor) {
 // The selection is a list of strokes applied in order: brush paint and lasso loops add to it,
 // unselect strokes take away from what came before them.
 function paintStroke(c, s, extra) {
+  if (s.type === 'snap') { applySnap(c, s); return; }
   if (s.type === 'lasso') {
     c.beginPath();
     for (const [x, y] of s.pts) c.lineTo(x, y);
@@ -70,17 +72,194 @@ function paintStroke(c, s, extra) {
   for (let i = 1; i < s.pts.length; i++) c.lineTo(s.pts[i][0], s.pts[i][1]);
   c.stroke();
 }
+/* ---------- recalculate: pull the selection's outline onto the edges in the photo ---------- */
+// A snap is one more step in the list: clear a thin band along your new strokes, then put back
+// the part of it that belongs inside the photo's edges. Undo takes it off like any stroke.
+function applySnap(c, s, add = true, keep = s.keep) {
+  c.save();
+  c.globalCompositeOperation = 'destination-out'; c.drawImage(s.area, s.x, s.y, s.w, s.h);
+  if (add) { c.globalCompositeOperation = 'lighter'; c.drawImage(keep, s.x, s.y, s.w, s.h); }
+  c.restore();
+}
+function tint(mask, color) {
+  const c = canvas(mask.width, mask.height), x = c.getContext('2d');
+  x.drawImage(mask, 0, 0);
+  x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, c.width, c.height);
+  return c;
+}
+function boxMean(src, w, h, r) {
+  const tmp = new Float32Array(w * h), out = new Float32Array(w * h);
+  const pass = (from, to, lines, len, step, stride) => {
+    for (let l = 0; l < lines; l++) {
+      const at = (i) => from[l * stride + Math.min(len - 1, Math.max(0, i)) * step];
+      let sum = 0;
+      for (let i = -r; i <= r; i++) sum += at(i);
+      for (let i = 0; i < len; i++) { to[l * stride + i * step] = sum / (2 * r + 1); sum += at(i + r + 1) - at(i - r); }
+    }
+  };
+  pass(src, tmp, h, w, 1, w);
+  pass(tmp, out, w, h, w, 1);
+  return out;
+}
+// How strong the photo's edge is at each pixel, 0 to 255.
+function edgeStrength(rgba, w, h) {
+  const n = w * h, out = new Uint8Array(n);
+  const soft = [0, 1, 2].map((c) => boxMean(Float32Array.from({ length: n }, (_, i) => rgba[i * 4 + c]), w, h, 2));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, l = x ? i - 1 : i, r = x < w - 1 ? i + 1 : i, u = y ? i - w : i, d = y < h - 1 ? i + w : i;
+    let sum = 0;
+    for (const c of soft) sum += (c[r] - c[l]) ** 2 + (c[d] - c[u]) ** 2;
+    out[i] = Math.min(255, 1.5 * Math.sqrt(sum));
+  }
+  return out;
+}
+
+// The line a stroke drew, `extra` wider on each side. A lasso loop is closed and filled.
+function outline(c, s, extra) {
+  c.fillStyle = c.strokeStyle = '#000';
+  c.lineCap = c.lineJoin = 'round'; c.lineWidth = 2 * (s.r + extra);
+  c.beginPath();
+  for (const [x, y] of s.pts) c.lineTo(x, y);
+  if (s.pts.length === 1) c.lineTo(s.pts[0][0] + 0.01, s.pts[0][1]);
+  if (s.type === 'lasso') { c.closePath(); c.fill(); }
+  c.stroke();
+}
+// Re-decide a band of pixels along the outline, only near the new strokes. Selected and unselected
+// grow into the band from what is certain, taking the flattest pixels first, so they meet on the
+// photo's edges. Where there is no edge to find, they meet on a smoothed version of your own line.
+function snapSelection() {
+  let first = strokes.length;
+  while (first && strokes[first - 1].type !== 'snap') first--;
+  const fresh = strokes.slice(first);
+  if (!fresh.length) return false;
+  // A lasso has no width of its own, so it gets the reach of the brush at the size you have set.
+  const radii = fresh.map(s => s.r || s.size).sort((a, b) => a - b), r = radii[radii.length >> 1];
+  const reach = Math.max(6, Math.min(r * 0.7, Math.max(work.width, work.height) / 40));
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const s of fresh) for (const [px, py] of s.pts) {
+    x0 = Math.min(x0, px - s.r); y0 = Math.min(y0, py - s.r); x1 = Math.max(x1, px + s.r); y1 = Math.max(y1, py + s.r);
+  }
+  const pad = reach * 2;
+  x0 = Math.max(0, Math.floor(x0 - pad)); y0 = Math.max(0, Math.floor(y0 - pad));
+  x1 = Math.min(work.width, Math.ceil(x1 + pad)); y1 = Math.min(work.height, Math.ceil(y1 + pad));
+  const bw = x1 - x0, bh = y1 - y0;
+  if (bw < 4 || bh < 4) return false;
+  const k = Math.min(1, Math.sqrt(1.5e6 / (bw * bh)));  // enough detail, without stalling a phone
+  const w = Math.round(bw * k), h = Math.round(bh * k), n = w * h;
+  const rect = () => {
+    const c = canvas(w, h), g = ctx2(c);
+    g.setTransform(w / bw, 0, 0, h / bh, -x0 * w / bw, -y0 * h / bh);
+    return [c, g];
+  };
+  const [, sel] = rect();
+  for (const s of strokes) {
+    sel.globalCompositeOperation = s.type === 'unselect' ? 'destination-out' : 'source-over';
+    sel.fillStyle = sel.strokeStyle = '#000';
+    paintStroke(sel, s, 0);
+  }
+  const alpha = sel.getImageData(0, 0, w, h).data;
+  const was = Uint8Array.from({length: n}, (_, i) => (alpha[i * 4 + 3] > 127 ? 1 : 0));
+  const [, near] = rect();
+  for (const s of fresh) outline(near, s, reach);
+  const nearData = near.getImageData(0, 0, w, h).data;
+  const band = Math.max(3, Math.round(reach * k));
+  const around = (i, fn) => {
+    const x = i % w;
+    if (x > 0) fn(i - 1);
+    if (x < w - 1) fn(i + 1);
+    if (i >= w) fn(i - w);
+    if (i < n - w) fn(i + w);
+  };
+  // Distance from the current outline; pixels within the band are up for grabs.
+  const open = new Uint8Array(n);
+  let front = [];
+  for (let i = 0; i < n; i++) around(i, (j) => { if (was[j] !== was[i] && !open[i] && nearData[i * 4 + 3] > 127) { open[i] = 1; front.push(i); } });
+  for (let step = 1; step < band && front.length; step++) {
+    const next = [];
+    for (const i of front) around(i, (j) => { if (!open[j] && nearData[j * 4 + 3] > 127) { open[j] = 1; next.push(j); } });
+    front = next;
+  }
+
+  if (!open.some(Boolean)) return false;
+  const [, pic] = rect();
+  pic.drawImage(work, 0, 0);
+  const edge = edgeStrength(pic.getImageData(0, 0, w, h).data, w, h);
+  const rs = Math.max(2, band >> 1);
+  const smooth = boxMean(boxMean(Float32Array.from(was), w, h, rs), w, h, rs);
+  const label = Int8Array.from({ length: n }, (_, i) => (open[i] ? -1 : was[i]));
+  const queue = Array.from({ length: 280 }, () => []);
+  let level = 0;
+  const offer = (j, side) => {
+    if (label[j] !== -1) return;
+    const cost = Math.min(279, Math.round(edge[j] + 24 * (side ? 1 - smooth[j] : smooth[j])));
+    queue[cost].push(j * 2 + side);
+    if (cost < level) level = cost;
+  };
+  for (let i = 0; i < n; i++) if (label[i] !== -1) around(i, (j) => offer(j, label[i]));
+  while (level < queue.length) {
+    const item = queue[level].pop();
+    if (item === undefined) { level++; continue; }
+    const j = item >> 1, side = item & 1;
+    if (label[j] !== -1) continue;
+    label[j] = side;
+    around(j, (m) => offer(m, side));
+  }
+
+  // Soften by a pixel, then keep the change as one step that Undo can take back.
+  const soft = boxMean(Float32Array.from({ length: n }, (_, i) => (label[i] === -1 ? was[i] : label[i])), w, h, 1);
+  const area = new ImageData(w, h), keep = new ImageData(w, h);
+  const touched = Uint8Array.from(open);
+  for (let i = 0; i < n; i++) if (open[i]) around(i, (j) => { touched[j] = 1; });
+  for (let i = 0; i < n; i++) {
+    if (!touched[i]) continue;
+    area.data[i * 4 + 3] = 255;
+    keep.data[i * 4 + 3] = Math.round(soft[i] * 255);
+  }
+  const put = data => { const c = canvas(w, h); c.getContext('2d').putImageData(data, 0, 0); return c; };
+  // Where this step left paint behind, so erasing knows which spot it belongs to.
+  let bx0 = w, by0 = h, bx1 = -1, by1 = -1;
+  for (let i = 0; i < n; i++) {
+    if (keep.data[i * 4 + 3] <= 100) continue;
+    const px = i % w, py = (i / w) | 0;
+    bx0 = Math.min(bx0, px); bx1 = Math.max(bx1, px); by0 = Math.min(by0, py); by1 = Math.max(by1, py);
+  }
+  const box = bx1 < 0 ? null : {x0: x0 + bx0 / k, y0: y0 + by0 / k, x1: Math.min(work.width, x0 + (bx1 + 1) / k), y1: Math.min(work.height, y0 + (by1 + 1) / k)};
+  const kept = put(keep);
+  strokes.push({id: ++strokeId, type: 'snap', x: x0, y: y0, w: bw, h: bh, r: 0, pts: [], box, area: put(area), keep: kept, red: tint(kept, '#ff2d55')});
+  return true;
+}
+const canSnap = () => strokes.length > 0 && strokes[strokes.length - 1].type !== 'snap' && selected();
+async function recalculate() {
+  if (busy || current || !work || !canSnap()) return;
+  busy = true; hover = null; buttons();
+  status('Snapping your edges to the photo…');
+  await new Promise(res => requestAnimationFrame(() => setTimeout(res)));
+  try {
+    const done = snapSelection();
+    status(done ? 'Edges recalculated. Undo to go back.' : '');
+  } catch (e) {
+    console.error(e); status('Could not recalculate those edges.');
+  } finally {
+    busy = false; draw(); buttons();
+  }
+}
+
 // The part of adding stroke number i that later unselect strokes have left, as image bounds, or null.
 function survivor(i) {
-  const s = strokes[i], b = bounds(s), w = b.x1 - b.x0, h = b.y1 - b.y0;
+  const s = strokes[i];
+  if (s.type === 'snap' && !s.box) return null;
+  const b = bounds(s), w = b.x1 - b.x0, h = b.y1 - b.y0;
   if (w <= 0 || h <= 0) return null;
-  if (!strokes.slice(i + 1).some(t => t.type === 'unselect')) return b;
+  if (!strokes.slice(i + 1).some(t => t.type === 'unselect' || t.type === 'snap')) return b;
   const k = Math.min(1, 512 / Math.max(w, h));
   const m = canvas(Math.ceil(w * k), Math.ceil(h * k)), x = ctx2(m);
   x.setTransform(k, 0, 0, k, -b.x0 * k, -b.y0 * k);
-  paintStroke(x, s, 0);
-  x.globalCompositeOperation = 'destination-out';
-  for (const t of strokes.slice(i + 1)) if (t.type === 'unselect') paintStroke(x, t, 1 / k);
+  if (s.type === 'snap') x.drawImage(s.keep, s.x, s.y, s.w, s.h); else paintStroke(x, s, 0);
+  for (const t of strokes.slice(i + 1)) {
+    x.globalCompositeOperation = 'destination-out';
+    if (t.type === 'unselect') paintStroke(x, t, 1 / k);
+    else if (t.type === 'snap') applySnap(x, t, false);   // what a later snap redid is counted as its own
+  }
   const d = x.getImageData(0, 0, m.width, m.height).data;
   let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1;
   for (let p = 3, n = 0; p < d.length; p += 4, n++) {
@@ -109,6 +288,7 @@ function draw() {
   lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.clearRect(0, 0, layer.width, layer.height);
   lctx.setTransform(scale, 0, 0, scale, tx, ty); lctx.strokeStyle = lctx.fillStyle = '#ff2d55';
   for (const s of current && current.type !== 'lasso' ? strokes.concat(current) : strokes) {
+    if (s.type === 'snap') { applySnap(lctx, s, true, s.red); continue; }
     const off = s.type === 'unselect';
     lctx.globalCompositeOperation = off ? 'destination-out' : 'source-over';
     paintStroke(lctx, s, off ? 1 / scale : 0);
@@ -377,7 +557,7 @@ view.addEventListener('pointerdown', e => {
   if (busy || comparing) return;
   $('refiles').hidden = true;
   const r = Number($('size').value) / 2 * (window.devicePixelRatio || 1) / scale;
-  current = {id: ++strokeId, type: mode, r: mode === 'lasso' ? 0 : r, pts: [toImage(p)]};
+  current = {id: ++strokeId, type: mode, r: mode === 'lasso' ? 0 : r, size: r, pts: [toImage(p)]};
   finger = e.pointerType === 'mouse' ? null : p; status(''); draw();
 });
 view.addEventListener('pointermove', e => {
@@ -420,6 +600,7 @@ view.addEventListener('wheel', e => { if (!work) return; e.preventDefault(); con
 
 /* ---------- erasing ---------- */
 const bounds = s => {
+  if (s.type === 'snap') return {...s.box, strokes: [s]};
   const xs = s.pts.map(p => p[0]), ys = s.pts.map(p => p[1]);
   return {x0: Math.max(0, Math.min(...xs) - s.r), y0: Math.max(0, Math.min(...ys) - s.r),
           x1: Math.min(work.width, Math.max(...xs) + s.r), y1: Math.min(work.height, Math.max(...ys) + s.r), strokes: [s]};
@@ -453,6 +634,7 @@ function maskOf(only, c, grow) {
   x.fillStyle = '#000'; x.fillRect(0, 0, 512, 512);
   x.setTransform(sx, 0, 0, sy, -c.x * sx, -c.y * sy);
   for (const s of strokes) {
+    if (s.type === 'snap') { applySnap(x, s, only.includes(s), only.includes(s) ? tint(s.keep, '#fff') : null); continue; }
     const off = s.type === 'unselect';
     if (!off && !only.includes(s)) continue;
     x.strokeStyle = x.fillStyle = off ? '#000' : '#fff';
@@ -652,6 +834,7 @@ $('undo').addEventListener('click', () => {
   status(''); draw(); buttons();
 });
 $('fit').addEventListener('click', fit);
+$('snap').addEventListener('click', recalculate);
 
 /* ---------- reset: back to the start screen ---------- */
 $('reset').addEventListener('click', () => {

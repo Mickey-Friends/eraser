@@ -30,6 +30,7 @@ What it does today:
 
 - One finger selects, and two fingers zoom and move.
 - **Brush** paints over something, **Lasso** circles an area and fills it, and **Unselect** removes parts you painted or circled.
+- After painting, the wand (Recalculate edges) pulls your rough outline onto the edges in the photo, before you erase. Undo takes it back.
 - A magnifier shows what is under your finger while you paint.
 - The brush size you last picked is remembered on that device.
 - Switch apps mid-erase and come back: the page collects the finished result, or tells you to run it again.

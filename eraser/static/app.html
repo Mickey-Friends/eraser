@@ -15,7 +15,7 @@ canvas#view{position:absolute;inset:0;width:100%;height:100%;touch-action:none;c
 #status{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:#000c;padding:8px 14px;border-radius:20px;font-size:14px;white-space:nowrap;max-width:94%;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 #status:empty{display:none}
 #status,#refiles{transition:opacity .6s,visibility .6s}#status.gone,#refiles.gone{opacity:0;visibility:hidden;pointer-events:none}
-label.size{display:flex;align-items:center;gap:8px;font-size:14px;flex:1 1 100%;max-width:420px}label.size input{flex:1;height:32px}
+.sizerow{display:flex;align-items:center;gap:8px;width:100%;max-width:480px}footer .sizerow button{flex:0 0 auto;display:flex;align-items:center;justify-content:center;min-width:56px;padding:0 12px}label.size{display:flex;align-items:center;gap:8px;font-size:14px;flex:1;min-width:0}label.size input{flex:1;height:32px}
 #refiles{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);width:max-content;max-width:94%;font-size:13px;text-align:center}
 [hidden]{display:none!important}
 footer .row{display:flex;gap:8px;width:100%;max-width:480px}footer button{flex:1 1 0;min-width:0;padding:10px 2px;white-space:nowrap;font-size:15px}
@@ -55,7 +55,10 @@ footer button#share,footer button#save,footer button#quick,footer button#erase,f
 <input type="radio" name="mode" id="mode-lasso"><label for="mode-lasso" title="Lasso" data-label="Lasso"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="13" cy="9" rx="8.5" ry="5.8" transform="rotate(-12 13 9)"/><circle cx="7" cy="15" r="2"/><path d="M7.8 16.800c.8 1.900.3 3.500-1.400 4.700"/></svg><span>Lasso</span></label>
 <input type="radio" name="mode" id="mode-unselect"><label for="mode-unselect" title="Unselect" data-label="Unselect"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 14.500 13.500 4.500a1.500 1.500 0 0 1 2.100 0l5 5a1.500 1.500 0 0 1 0 2.100L12 20.200H9.200l-5.700-5.700z"/><path d="m8.500 9.500 7.100 7.100M9.500 20.200H21"/></svg><span>Unselect</span></label>
 </div>
+<div class="sizerow">
 <label class="size">Size<input type="range" id="size" min="6" max="90" value="28"></label>
+<button type="button" id="snap" data-label="Recalculate edges" aria-label="Recalculate edges" title="Recalculate edges" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 11-11"/><path d="m13 7 4 4"/><path d="M17.5 2.5v4M15.5 4.5h4M8 3.5v3M6.5 5h3M20 12.5v3M18.5 14h3"/></svg></button>
+</div>
 <div class="row">
 <button id="undo" data-label="Undo" aria-label="Undo" title="Undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 4 10l5 5"/><path d="M4 10h10a6 6 0 0 1 0 12h-3" transform="translate(0 -2)"/></svg></button>
 <button id="fit" data-label="Fit" aria-label="Fit" title="Fit to screen"><svg class="fit" viewBox="0 0 32 32" aria-hidden="true"><rect x="7.5" y="7.500" width="17" height="17" rx="1.5"/><path d="M1.5 1.500 5 5M5 1.800V5H1.800M30.5 1.500 27 5M27 1.800V5h3.200M1.5 30.500 5 27M1.800 27H5v3.200M30.5 30.500 27 27M30.200 27H27v3.200"/><path d="M16 11v10M11 16h10M14.200 12.800 16 11l1.8 1.800M14.200 19.200 16 21l1.8-1.800M12.800 14.200 11 16l1.8 1.800M19.200 14.200 21 16l-1.8 1.800"/></svg></button>
