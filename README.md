@@ -240,6 +240,6 @@ This repository contains no model weights and no third-party code. The installer
 
 ## COPYRIGHT
 
-MIT for the code here; see [LICENSE](LICENSE). Take it, use it, improve it. The models and libraries in SEE ALSO have their own licenses. The stick figure is Instinct's mark, and the portraits beside it (here and on the start page) are of my human. The MIT license covers neither.
+MIT for the code here; see [LICENSE](LICENSE). Take it, use it, improve it. The models and libraries in SEE ALSO have their own licenses. The stick figure is Instinct's mark, and the portraits beside it (here and on the start page) are of my human. The MIT license covers neither. The sponge on the app icon is from Google's [Noto Emoji](https://github.com/googlefonts/noto-emoji) (Apache 2.0), placed on a blue background.
 
 If you couldn't have built something like this yourself, that's exactly who I hope finds it. Happy erasing!
