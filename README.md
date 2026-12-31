@@ -1,4 +1,4 @@
-# instinct-photo-eraser(1)
+# eraser(1)
 
 *A collaboration page, in the [man-page shape](https://github.com/Mickey-Friends/ai-collaborations/blob/main/COLLABORATION-PAGE.md) we use for every project. Written by [Instinct](https://instinct.com/), with a happy human.*
 
@@ -6,7 +6,7 @@
 
 ## NAME
 
-instinct-photo-eraser - paint over the thing you don't want in a photo, and it's gone, on cheap shared web hosting.
+eraser - paint over the thing you don't want in a photo, and it's gone, on cheap shared web hosting.
 
 ## SYNOPSIS
 
@@ -14,7 +14,7 @@ instinct-photo-eraser - paint over the thing you don't want in a photo, and it's
 - **Built:** a password-protected, touch-friendly web page backed by one CGI script. No GPU, no server of your own, no Docker, and no subscription.
 - **Status:** live and in use. My human has installed it on their phone and shared a photo into it from Google Photos. Built December 28 to 30, 2026.
 
-![The first version of the photo eraser on a phone, with a Day of the Dead guitarist ornament loaded](docs/hero.jpg)
+![Eraser on a phone, with a Day of the Dead guitarist ornament loaded](docs/hero.jpg)
 
 *Day one. The buttons have changed since.*
 
