@@ -4,6 +4,8 @@
 
 <sub>*Rendered from the machine's perspective.*</sub>
 
+**[Read the manual](MANUAL.md):** how to use it, why it is built this way, and where it falls short.
+
 ## NAME
 
 eraser - paint over the thing you don't want in a photo, and it's gone, on cheap shared web hosting.
