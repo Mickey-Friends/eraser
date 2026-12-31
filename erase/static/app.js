@@ -496,17 +496,85 @@ const grey = v => {
 };
 const b64 = c => c.toDataURL('image/png').split(',')[1];
 
-async function send(payload, quick) {
-  for (let attempt = 0; ; attempt++) {
-    let r = null;
+/* A phone may freeze this tab or drop its connection mid-edit. Each edit has an ID, the server
+   keeps the finished result for a while, and we ask for it instead of trusting one connection. */
+let wake = null;
+const nudge = () => { if (wake) wake(); };
+document.addEventListener('visibilitychange', () => { if (!document.hidden) nudge(); });
+for (const ev of ['focus', 'online', 'pageshow']) addEventListener(ev, nudge);
+const pause = ms => new Promise(res => { const done = () => { clearTimeout(t); wake = null; res(); }, t = setTimeout(done, ms); wake = done; });
+const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+const SIGNED_OUT = 'You were signed out. Reload the page and sign in.';
+const timeLimit = ms => { const c = new AbortController(); setTimeout(() => c.abort(), ms); return c.signal; };
+
+async function ask(id) {
+  try {
+    const r = await fetch('?a=job&j=' + id, {credentials: 'same-origin', cache: 'no-store', signal: timeLimit(20000)});
+    if (r.status === 401) return {state: 'signedout'};
+    if (!r.ok) return null;
+    return r.headers.get('Content-Type') === 'image/png' ? {blob: await r.blob()} : await r.json();
+  } catch (e) { return null; }
+}
+
+// One upload, watched until there is a result. Returns the picture, or null if the server does
+// not have the job, or the server's words if it ran short (worth another go).
+async function watch(id, url, payload, say) {
+  const ctl = new AbortController(), started = Date.now();
+  let post = null, seen = false, misses = 0, unreachable = 0, waits = 0, wait = 12000;
+  (async () => {
     try {
-      r = await fetch(quick ? '?a=erase&m=quick' : '?a=erase', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Erase': '1'}, body: payload, credentials: 'same-origin'});
-    } catch (e) { /* network */ }
-    if (r && r.ok && r.headers.get('Content-Type') === 'image/png') return r.blob();
-    if (r && r.status === 401) throw new Error('You were signed out. Reload the page and sign in.');
-    if (r && (r.status === 429 || r.status === 413 || r.status === 400)) throw new Error((await r.json().catch(() => ({}))).error || 'The server refused that edit.');
-    if (attempt >= 2) throw new Error('The server could not finish that edit. Your photo is unchanged, try again.');
-    await new Promise(res => setTimeout(res, 2000));
+      const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Erase': '1'}, body: payload, credentials: 'same-origin', signal: ctl.signal});
+      if (r.ok && r.headers.get('Content-Type') === 'image/png') post = {blob: await r.blob()};
+      else if (r.status === 401) post = {fatal: SIGNED_OUT};
+      else if ([400, 413, 429].includes(r.status)) post = {fatal: (await r.json().catch(() => ({}))).error || 'The server refused that edit.'};
+      else post = {};
+    } catch (e) { post = {}; }
+    nudge();
+  })();
+  try {
+    for (;;) {
+      if (post && !seen) seen = true; else await pause(wait);
+      if (post) seen = true;
+      if (post && post.blob) return post.blob;
+      if (post && post.fatal) throw new Error(post.fatal);
+      wait = 4000;
+      const s = await ask(id);
+      if (post && post.blob) return post.blob;
+      if (!s) {
+        say('no connection yet');
+        if (++unreachable >= 20) throw new Error('No server connection. Tap Erase to try again.');
+        continue;
+      }
+      unreachable = 0;
+      if (s.blob) return s.blob;
+      if (s.state === 'signedout') throw new Error(SIGNED_OUT);
+      if (s.state === 'failed') { if (s.code === 503) return s.error; throw new Error(s.error); }
+      if (s.state === 'running') {
+        misses = 0; say('server still working');
+        if (++waits >= 60) throw new Error('Server too slow. Tap Erase to try again.');
+      } else {
+        say('');
+        if (!post && s.state === 'unknown' && Date.now() - started < 45000) continue;   // still uploading
+        if (++misses >= 2) return null;
+      }
+    }
+  } finally { ctl.abort(); }
+}
+
+async function send(payload, quick, say) {
+  const id = newId(), url = '?a=erase&j=' + id + (quick ? '&m=quick' : ''), t0 = Date.now();
+  for (let attempt = 1; ; attempt++) {
+    const got = await watch(id, url, payload, say);
+    if (got && typeof got !== 'string') {
+      fetch('?a=done&j=' + id, {method: 'POST', headers: {'X-Erase': '1'}, credentials: 'same-origin', keepalive: true}).catch(() => {});
+      return got;
+    }
+    // Re-send by itself only while you are still likely to be waiting for it.
+    if (attempt >= 3 || Date.now() - t0 > 60000) {
+      const e = new Error(got || 'That edit was lost. Tap Erase to run it again.');
+      e.keep = true; throw e;
+    }
+    await pause(2000);
   }
 }
 
@@ -514,17 +582,17 @@ async function erase(quick) {
   if (busy || !strokes.length) return;
   busy = true; hover = null; buttons();
   const list = groups(), undo = [];
-  const t0 = Date.now(); let label = '';
+  const t0 = Date.now(); let label = '', note = '';
   const each = (quick ? 'a few seconds' : '~10s') + (list.length > 1 ? ' each' : '');
-  const tick = setInterval(() => status(`${label} · ${Math.round((Date.now() - t0) / 1000)}s (${each})`, true), 500);
+  const tick = setInterval(() => status(`${label} · ${Math.round((Date.now() - t0) / 1000)}s (${note || each})`, true), 500);
   try {
     for (let n = 0; n < list.length; n++) {
       label = list.length > 1 ? `Erasing spot ${n + 1} of ${list.length}` : 'Erasing 1 spot';
-      status(label, true);
+      note = ''; status(label, true);
       const c = cropFor(list[n]);
       const patch = canvas(512, 512), px = ctx2(patch);
       px.drawImage(work, c.x, c.y, c.w, c.h, 0, 0, 512, 512);
-      const blob = await send(JSON.stringify({image: b64(patch), mask: b64(grey(maskOf(strokes, c, 6)))}), quick);
+      const blob = await send(JSON.stringify({image: b64(patch), mask: b64(grey(maskOf(strokes, c, 6)))}), quick, t => { note = t; });
       const result = await viaImg(blob);
       const rc = canvas(512, 512), rx = ctx2(rc);
       rx.drawImage(result, 0, 0);
@@ -544,7 +612,7 @@ async function erase(quick) {
     status(quick ? 'Done. Looks off? Undo, then use Erase.' : 'Done. Paint again to touch up, or Save.');
   } catch (e) {
     restore(undo);
-    status(e.message);
+    status(e.message, e.keep);
   } finally {
     clearInterval(tick); busy = false; draw(); buttons();
   }

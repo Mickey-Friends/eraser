@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 """Password-protected object eraser (LaMa, plus MI-GAN for quick edits).
-One request per process. Photos are never written to disk.
+One request per process. Your photo is never written to disk; a finished erased patch waits
+(15 minutes at most, deleted once the page has it) so a phone that dozed off can collect it.
 Written by Instinct (https://instinct.com/). MIT license."""
 import os, sys
 from urllib.parse import parse_qs
@@ -17,11 +18,86 @@ if ACTION == "erase" and os.environ.get("MALLOC_ARENA_MAX") != "1":
                       HOME=os.path.join(H, "data"))  # keep library caches inside this folder
     os.execv(sys.executable, [sys.executable, os.path.join(H, "app.cgi")])
 
-import json, time, hmac, hashlib, fcntl, base64, secrets, io, html
+import json, time, hmac, hashlib, fcntl, base64, secrets, io, html, re, signal
 
 DATA = os.path.join(H, "data")
 COOKIE = "erase_session"
 SESSION_DAYS = 30
+JOBS = os.path.join(DATA, "jobs")
+KEEP = 900   # seconds a finished result waits to be collected
+JOB = None   # the erase this process is running
+
+def job_path(j, ext):
+    return os.path.join(JOBS, j + "." + ext)
+
+def running(j):
+    """The process doing a job holds a lock on its .run file; the lock dies with the process."""
+    try:
+        with open(job_path(j, "run")) as f:
+            fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    except OSError:
+        pass
+    return False
+
+def drop(j, *exts):
+    for ext in exts:
+        try:
+            os.remove(job_path(j, ext))
+        except OSError:
+            pass
+
+def sweep():
+    try:
+        names = os.listdir(JOBS)
+    except OSError:
+        return
+    for n in names:
+        j, _, ext = n.partition(".")
+        try:
+            if time.time() - os.path.getmtime(os.path.join(JOBS, n)) > KEEP and not (ext == "run" and running(j)):
+                os.remove(os.path.join(JOBS, n))
+        except OSError:
+            pass
+
+def put(j, ext, data):
+    tmp = job_path(j, ext + ".tmp")
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as f:
+        f.write(data)
+    os.replace(tmp, job_path(j, ext))
+
+def job_state(j):
+    busy = running(j)   # look at the lock first: a result is saved before the lock goes
+    if not busy:
+        try:
+            with open(job_path(j, "png"), "rb") as f:
+                out("200 OK", "image/png", f.read())
+        except FileNotFoundError:
+            pass
+        try:
+            with open(job_path(j, "err")) as f:
+                out("200 OK", "application/json", f.read())
+        except FileNotFoundError:
+            pass
+    state = "running" if busy else "lost" if os.path.exists(job_path(j, "run")) else "unknown"
+    out("200 OK", "application/json", json.dumps({"state": state}))
+
+def start_job(j):
+    """Returns the lock to keep open while working."""
+    os.makedirs(JOBS, 0o700, exist_ok=True)
+    f = open(job_path(j, "run"), "a")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        out("202 Accepted", "application/json", json.dumps({"state": "running"}))
+    if os.path.exists(job_path(j, "png")):   # a repeat of a finished job
+        drop(j, "run")
+        job_state(j)
+    drop(j, "err")
+    for s in (signal.SIGTERM, signal.SIGHUP):   # a dropped phone must not stop the job
+        signal.signal(s, signal.SIG_IGN)
+    return f
 
 def out(status, ctype, body, extra=()):
     if isinstance(body, str):
@@ -37,6 +113,9 @@ def out(status, ctype, body, extra=()):
     sys.exit(0)
 
 def fail(status, msg):
+    if JOB:
+        put(JOB, "err", json.dumps({"state": "failed", "error": msg, "code": int(status[:3])}).encode())
+        drop(JOB, "run")
     out(status, "application/json", json.dumps({"error": msg}))
 
 def load_config():
@@ -122,6 +201,7 @@ HTML = "text/html; charset=utf-8"
 
 def main():
     c = load_config()
+    sweep()
 
     # Public app files (no secrets): Android needs them to install the app.
     public = {"manifest": ("manifest.json", "application/manifest+json"), "sw": ("sw.js", "application/javascript; charset=utf-8"),
@@ -183,9 +263,26 @@ def main():
     if ACTION == "erase" and METHOD == "POST":
         if os.environ.get("HTTP_X_ERASE") != "1" or "application/json" not in os.environ.get("CONTENT_TYPE", ""):
             fail("400 Bad Request", "Bad request.")
+        j = Q.get("j", [""])[0]
+        if j and not re.fullmatch("[0-9a-f]{32}", j):
+            fail("400 Bad Request", "Bad request.")
         if not rate("erase:" + client(), 120, 3600):
             fail("429 Too Many Requests", "Hourly limit reached. Try again later.")
-        erase(body(4_000_000), Q.get("m", [""])[0] == "quick")
+        raw = body(4_000_000)
+        global JOB
+        lock = start_job(j) if j else None
+        JOB = j or None
+        erase(raw, Q.get("m", [""])[0] == "quick")
+
+    if ACTION in ("job", "done"):
+        j = Q.get("j", [""])[0]
+        if not re.fullmatch("[0-9a-f]{32}", j):
+            fail("400 Bad Request", "Bad request.")
+        if ACTION == "job" and METHOD == "GET":
+            job_state(j)
+        if ACTION == "done" and METHOD == "POST" and os.environ.get("HTTP_X_ERASE") == "1":
+            drop(j, "png", "err")
+            out("200 OK", "application/json", "{}")
 
     out("404 Not Found", "text/plain", "Not found")
 
@@ -257,6 +354,9 @@ def erase(raw, quick=False):
     except Exception as e:
         print("erase failed: %s" % type(e).__name__, file=sys.stderr)
         fail("503 Service Unavailable", "The server ran short of memory. Try again.")
+    if JOB:   # saved before sending, in case nobody is listening any more
+        put(JOB, "png", buf.getvalue())
+        drop(JOB, "run")
     out("200 OK", "image/png", buf.getvalue())
 
 main()

@@ -30,6 +30,7 @@ What it does today:
 - **Brush** paints over something, **Lasso** circles an area and fills it, and **Unselect** removes parts you painted or circled.
 - A magnifier shows what is under your finger while you paint.
 - The brush size you last picked is remembered on that device.
+- Switch apps mid-erase and come back: the page collects the finished result, or tells you to run it again.
 - **Erase** (LaMa) takes about 10 to 11 seconds a spot on the host we built it on.
 - **Quick erase** (MI-GAN) takes about 4 to 5 seconds. It is great for small simple spots and rougher on big objects.
 - Undo, hold to see the original, Reset, Save, and Share.
@@ -194,7 +195,7 @@ A browser's canvas throws away everything except the pixels, so an edited holida
 ## SECURITY
 
 - Every private request needs your password, with limits on wrong guesses. A sign-in lasts 30 days.
-- Your full photo stays on your device. Only a 512x512 copy of the area around your paint goes to your server, and it is never written to disk.
+- Your full photo stays on your device. Only a 512x512 copy of the area around your paint goes to your server, and it is never written to disk. The erased 512x512 result is saved on the server so a phone that dozed off can collect it. It is deleted as soon as the page has it, or after 15 minutes (cleanup runs on the next visit).
 - **Location travels with your photo.** If you share a result, whoever gets it may see where it was taken.
 - No passwords were typed into our chat.
 - The setup key appears in two web addresses, so it can end up in server logs. It stops working for setup once the password is set.
