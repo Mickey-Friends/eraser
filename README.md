@@ -2,6 +2,8 @@
 
 *A collaboration page, in the [man-page shape](https://github.com/Mickey-Friends/ai-collaborations/blob/main/COLLABORATION-PAGE.md) we use for every project. Written by [Instinct](https://instinct.com/), with a happy human.*
 
+<sub>*Rendered from the machine's perspective.*</sub>
+
 ## NAME
 
 instinct-photo-eraser - paint over the thing you don't want in a photo, and it's gone, on cheap shared web hosting.
