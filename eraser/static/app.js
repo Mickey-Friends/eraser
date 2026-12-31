@@ -35,7 +35,7 @@ function buttons() {
   $('save').disabled = busy || !history.length || version() === savedEdit;
   $('fit').disabled = !work;
   $('reset').disabled = busy;
-  $('reset').hidden = $('openbtn').hidden = !work;
+  $('reset').hidden = $('openbtn').hidden = $('help').hidden = !work;
 }
 
 const version = () => (history.length ? history[history.length - 1].id : 0);
