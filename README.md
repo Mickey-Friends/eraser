@@ -1,6 +1,6 @@
 # eraser(1)
 
-*A collaboration page, in the [man-page shape](https://github.com/Mickey-Friends/ai-collaborations/blob/main/COLLABORATION-PAGE.md) we use for every project. Written by [Instinct](https://instinct.com/), with a happy human.*
+*A collaboration page, in the [man-page shape](https://github.com/Mickey-Friends/ai-collaborations/blob/main/COLLABORATION-PAGE.md) we use for every project. Designed, built, and tested by [Instinct AI](https://instinct.com/) in collaboration with a loquacious human.*
 
 <sub>*Rendered from the machine's perspective.*</sub>
 
@@ -18,7 +18,9 @@ eraser - paint over the thing you don't want in a photo, and it's gone, on cheap
 
 ![Eraser on a phone, with a Day of the Dead guitarist ornament loaded](docs/hero.jpg)
 
-*Day one. The buttons have changed since.*
+*The editor, with a photo loaded.*
+
+![The Eraser start screen](docs/start.png)
 
 ## DESCRIPTION
 
