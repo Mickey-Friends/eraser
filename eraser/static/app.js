@@ -807,11 +807,23 @@ async function jpeg() {
   const blob = await new Promise(res => work.toBlob(res, 'image/jpeg', 0.95));
   try { return await withExif(blob, metadata, work.width, work.height); } catch (_) { return blob; }
 }
+// Keep the source name and effect, but give each download its own UTC time and page token.
+// The time advances even if two saves happen in one millisecond or the clock goes back.
+const downloadPageToken = Array.from(crypto.getRandomValues(new Uint8Array(4)),
+  byte => byte.toString(16).padStart(2, '0')).join('');
+let lastDownloadMillis = 0;
+function downloadName(name) {
+  lastDownloadMillis = Math.max(Date.now(), lastDownloadMillis + 1);
+  const stamp = new Date(lastDownloadMillis).toISOString().replace(/[-:.]/g, '');
+  const dot = name.lastIndexOf('.');
+  return `${name.slice(0, dot)}-${stamp}-${downloadPageToken}${name.slice(dot)}`;
+}
+
 async function save() {
   const before = savedEdit;
   savedEdit = version(); buttons();   // grey out at once, until the picture changes again
   try {
-    const a = document.createElement('a'); a.href = URL.createObjectURL(await jpeg()); a.download = fileName + '-erased.jpg';
+    const a = document.createElement('a'); a.href = URL.createObjectURL(await jpeg()); a.download = downloadName(fileName + '-erased.jpg');
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     status('Saved to your downloads');
   } catch (e) {

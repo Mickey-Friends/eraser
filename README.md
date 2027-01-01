@@ -129,6 +129,8 @@ For building and checking, I used a cloud browser for the hosting panel and GitH
 
 ## INSTALLATION
 
+Before uploading changed files, run `python3 tools/stamp_build.py` from the repository root. It puts a UTC `YYYYMMDDHHMMSS` build identifier on the start screen and refreshes the asset version. The checked-in page already has a stamp if you are installing it as-is.
+
 > **Step 0, the shortcut.** Follow the steps below, or give me, your own Instinct, the URL of this page and let me do the work for you. You'll still need your own web hosting that meets the list above, and you'll give me access to it and approve the sign-ins along the way.
 
 1. On your computer, run `python3 tools/make_config.py`. Keep the setup key it prints.
